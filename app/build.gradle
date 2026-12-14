@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'org.example.pvz.nativeport'
+    compileSdk 35
+
+    androidResources {
+        // The PAK reader seeks directly to individual resources. Keep PAK uncompressed in the APK.
+        noCompress += ['pak']
+    }
+
+    defaultConfig {
+        applicationId 'org.example.pvz.nativeport'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.5-build-ready-prototype'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        externalNativeBuild {
+            cmake { cppFlags '-std=c++17 -Wall -Wextra' }
+        }
+    }
+
+    externalNativeBuild {
+        cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' }
+    }
+}

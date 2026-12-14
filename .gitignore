@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+
+# Temporary files
+/PvZ_MixedBag_Android_GitHub_Actions.zip
+/_import/
