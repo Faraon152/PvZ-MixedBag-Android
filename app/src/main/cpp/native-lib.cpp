@@ -245,20 +245,24 @@ void android_main(android_app* app) {
     while (true) {
         int events = 0;
         android_poll_source* source = nullptr;
-        while (true) {
-            const int timeout = (state.display == EGL_NO_DISPLAY ||
-                                 (!state.focused && !state.needsRedraw)) ? -1 : 0;
-            const int pollResult = ALooper_pollOnce(
-                timeout, nullptr, &events, reinterpret_cast<void**>(&source));
-            if (pollResult < 0) break;
-            if (source) source->process(app, source);
-            if (app->destroyRequested) {
-                releaseGraphics(state);
-                state.pak.close();
-                destroyEgl(state);
-                return;
-            }
+
+        // Wait for input/lifecycle events while the surface is unavailable or
+        // the app is backgrounded. While active, cap rendering to ~60 FPS
+        // instead of spinning at full CPU speed.
+        const int timeoutMs = state.display == EGL_NO_DISPLAY
+            ? -1
+            : (!state.focused && !state.needsRedraw ? -1 : (state.focused ? 16 : 0));
+        const int pollResult = ALooper_pollOnce(
+            timeoutMs, nullptr, &events, reinterpret_cast<void**>(&source));
+        if (pollResult >= 0 && source) source->process(app, source);
+
+        if (app->destroyRequested) {
+            releaseGraphics(state);
+            state.pak.close();
+            destroyEgl(state);
+            return;
         }
+
         renderFrame(state);
     }
 }
