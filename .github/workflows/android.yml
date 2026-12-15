@@ -61,7 +61,7 @@ jobs:
           gradle-version: '8.7'
 
       - name: Run host-side resource tests
-        run: bash tests/run_host_tests.sh app/src/main
+        run: bash tests/run_host_tests.sh app/src/main/assets/main.pak
 
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
