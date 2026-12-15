@@ -77,6 +77,35 @@ print("Applied PAK-embedded properties import adjustment.")
 # receives them even in non-debug/release builds.
 lawn = Path("src/LawnApp.cpp")
 lawn_source = lawn.read_text(encoding="utf-8")
+# Persist startup checkpoints to app-specific external storage so a crash can
+# be diagnosed without a PC or ADB. The file is:
+# Android/data/io.github.wszqkzqk.pvzportable/files/pvz-startup.log
+if "#include <fstream>" not in lawn_source:
+    lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\\n#include <fstream>\\n#include <string>", 1)
+helper_marker = "bool gIsPartnerBuild = false;"
+helper = """static void PvzAndroidStartupFileLog(const char* message)
+{
+#if defined(__ANDROID__) && !defined(__TERMUX__)
+    const char* resourcePath = SDL_GetAndroidExternalStoragePath();
+    if (resourcePath != nullptr)
+    {
+        std::ofstream log(std::string(resourcePath) + "/pvz-startup.log", std::ios::app);
+        if (log)
+        {
+            log << message << '\\n';
+            log.flush();
+        }
+    }
+#else
+    (void)message;
+#endif
+}
+
+"""
+if "static void PvzAndroidStartupFileLog" not in lawn_source:
+    if lawn_source.count(helper_marker) != 1:
+        raise SystemExit("Could not locate LawnApp helper insertion point")
+    lawn_source = lawn_source.replace(helper_marker, helper + helper_marker, 1)
 stage_replacements = [
     (
         "\tSexyApp::Init();",
@@ -140,5 +169,13 @@ for old, new in stage_replacements:
     if count != 1:
         raise SystemExit(f"Expected one LawnApp.cpp checkpoint target, found {count}: {old!r}")
     lawn_source = lawn_source.replace(old, new, 1)
+
+# Mirror every stage checkpoint into a persistent text file.
+import re
+lawn_source = re.sub(
+    r'(\\tSDL_Log\\("(PvZ stage: [^"]+)"[^;]*\\);)',
+    lambda match: match.group(1) + '\\n\\tPvzAndroidStartupFileLog("' + match.group(2) + '");',
+    lawn_source,
+)
 lawn.write_text(lawn_source, encoding="utf-8")
 print("Applied LawnApp startup and loading-thread stage diagnostics.")
