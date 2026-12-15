@@ -128,10 +128,18 @@ public class BundledResourceActivity extends Activity {
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 manifest_source = manifest.read_text(encoding="utf-8")
 manifest_source = manifest_source.replace(
-    'android:name=".PvZPortableActivity"\n            android:theme=',
-    'android:name=".PvZPortableActivity"\n            android:exported="false"\n            android:theme=',
+    'android:name=".PvZPortableActivity"',
+    'android:name=".PvZPortableActivity"',
     1
 )
+game_activity_start = manifest_source.index('android:name=".PvZPortableActivity"')
+game_activity_end = manifest_source.index('</activity>', game_activity_start)
+game_activity = manifest_source[game_activity_start:game_activity_end]
+if game_activity.count('android:exported="true"') != 1:
+    raise SystemExit("Could not locate game activity exported flag")
+manifest_source = manifest_source[:game_activity_start] + game_activity.replace(
+    'android:exported="true"', 'android:exported="false"', 1
+) + manifest_source[game_activity_end:]
 launcher_filter = """            <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
