@@ -11,6 +11,11 @@ struct AndroidResourceRecord {
     AndroidResourceType type = AndroidResourceType::Unknown;
     std::string id;
     std::string path;
+    std::string group;
+    std::string alphaGridPath;
+    int cols = 1;
+    int rows = 1;
+    bool minSubdivide = false;
 };
 
 // Parses the simple ResourceManifest subset used by PvZ resources.xml.

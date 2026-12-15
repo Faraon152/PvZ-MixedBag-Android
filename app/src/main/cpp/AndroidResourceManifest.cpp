@@ -1,6 +1,8 @@
 #include "AndroidResourceManifest.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <utility>
 
 namespace {
@@ -98,16 +100,18 @@ bool AndroidResourceManifest::parse(const std::string& xml, std::string* error) 
     byKey_.clear();
     std::string defaultPath;
     std::string defaultPrefix;
+    std::string currentGroup;
     size_t cursor = 0;
     Tag tag;
     while (parseTag(xml, cursor, tag)) {
         if (tag.closing) {
-            if (tag.name == "Resources") { defaultPath.clear(); defaultPrefix.clear(); }
+            if (tag.name == "Resources") { defaultPath.clear(); defaultPrefix.clear(); currentGroup.clear(); }
             continue;
         }
         if (tag.name == "Resources") {
             defaultPath.clear();
             defaultPrefix.clear();
+            currentGroup = attr(tag, "id");
             continue;
         }
         if (tag.name == "SetDefaults") {
@@ -129,7 +133,19 @@ bool AndroidResourceManifest::parse(const std::string& xml, std::string* error) 
         record.type = type;
         record.id = defaultPrefix + rawId;
         record.path = defaultPath.empty() ? rawPath : defaultPath + "\\" + rawPath;
+        record.group = currentGroup;
+        const std::string cols = attr(tag, "cols");
+        const std::string rows = attr(tag, "rows");
+        if (!cols.empty()) record.cols = std::max(1, std::atoi(cols.c_str()));
+        if (!rows.empty()) record.rows = std::max(1, std::atoi(rows.c_str()));
+        record.minSubdivide = tag.attributes.find("minsubdivide") != tag.attributes.end();
+        const std::string alphaGrid = attr(tag, "alphagrid");
+        if (!alphaGrid.empty()) {
+            record.alphaGridPath = defaultPath.empty()
+                ? alphaGrid : defaultPath + "\\" + alphaGrid;
+        }
         for (char& ch : record.path) if (ch == '/') ch = '\\';
+        for (char& ch : record.alphaGridPath) if (ch == '/') ch = '\\';
         const std::string key = typeKey(record.type, record.id);
         if (byKey_.find(key) != byKey_.end()) {
             if (error) *error = "Duplicate resource ID: " + record.id;
