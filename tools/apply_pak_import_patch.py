@@ -79,60 +79,60 @@ lawn = Path("src/LawnApp.cpp")
 lawn_source = lawn.read_text(encoding="utf-8")
 stage_replacements = [
     (
-        "\\tSexyApp::Init();",
-        "\\tSDL_Log(\"PvZ stage: LawnApp::Init enter; SDL init next\");\\n\\tSexyApp::Init();\\n\\tSDL_Log(\"PvZ stage: SexyApp::Init returned; shutdown=%d\", mShutdown ? 1 : 0);",
+        "\tSexyApp::Init();",
+        "\tSDL_Log(\"PvZ stage: LawnApp::Init enter; SDL init next\");\n\tSexyApp::Init();\n\tSDL_Log(\"PvZ stage: SexyApp::Init returned; shutdown=%d\", mShutdown ? 1 : 0);",
     ),
     (
-        "\\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
-        "\\tSDL_Log(\"PvZ stage: parsing properties/resources.xml\");\\n\\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
+        "\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
+        "\tSDL_Log(\"PvZ stage: parsing properties/resources.xml\");\n\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
     ),
     (
-        "\\tif (!PvzpLoadResources(\"Init\"))",
-        "\\tSDL_Log(\"PvZ stage: resource manifest parsed; loading Init definitions\");\\n\\tif (!PvzpLoadResources(\"Init\"))",
+        "\tif (!PvzpLoadResources(\"Init\"))",
+        "\tSDL_Log(\"PvZ stage: resource manifest parsed; loading Init definitions\");\n\tif (!PvzpLoadResources(\"Init\"))",
     ),
     (
-        "\\tmProfileMgr->Load();",
-        "\\tSDL_Log(\"PvZ stage: Init definitions loaded; loading profiles\");\\n\\tmProfileMgr->Load();\\n\\tSDL_Log(\"PvZ stage: profiles loaded\");",
+        "\tmProfileMgr->Load();",
+        "\tSDL_Log(\"PvZ stage: Init definitions loaded; loading profiles\");\n\tmProfileMgr->Load();\n\tSDL_Log(\"PvZ stage: profiles loaded\");",
     ),
     (
-        "\\tmTitleScreen = std::make_unique<TitleScreen>(this);",
-        "\\tSDL_Log(\"PvZ stage: creating TitleScreen\");\\n\\tmTitleScreen = std::make_unique<TitleScreen>(this);\\n\\tSDL_Log(\"PvZ stage: TitleScreen created\");",
+        "\tmTitleScreen = std::make_unique<TitleScreen>(this);",
+        "\tSDL_Log(\"PvZ stage: creating TitleScreen\");\n\tmTitleScreen = std::make_unique<TitleScreen>(this);\n\tSDL_Log(\"PvZ stage: TitleScreen created\");",
     ),
     (
-        "\\tmEffectSystem->EffectSystemInitialize();",
-        "\\tSDL_Log(\"PvZ stage: initializing effect system\");\\n\\tmEffectSystem->EffectSystemInitialize();\\n\\tSDL_Log(\"PvZ stage: effect system initialized\");",
+        "\tmEffectSystem->EffectSystemInitialize();",
+        "\tSDL_Log(\"PvZ stage: initializing effect system\");\n\tmEffectSystem->EffectSystemInitialize();\n\tSDL_Log(\"PvZ stage: effect system initialized\");",
     ),
     (
-        "\\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);",
-        "\\tSDL_Log(\"PvZ stage: loading reanimation definitions\");\\n\\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);\\n\\tSDL_Log(\"PvZ stage: reanimation definitions loaded\");",
+        "\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);",
+        "\tSDL_Log(\"PvZ stage: loading reanimation definitions\");\n\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);\n\tSDL_Log(\"PvZ stage: reanimation definitions loaded\");",
     ),
     (
-        "\\tif (!PvzpLoadResources(\"LoaderBar\"))",
-        "\\tSDL_Log(\"PvZ stage: loading thread entered; LoaderBar resources next\");\\n\\tif (!PvzpLoadResources(\"LoaderBar\"))",
+        "\tif (!PvzpLoadResources(\"LoaderBar\"))",
+        "\tSDL_Log(\"PvZ stage: loading thread entered; LoaderBar resources next\");\n\tif (!PvzpLoadResources(\"LoaderBar\"))",
     ),
     (
-        "\\tLoadGroup(\"LoadingImages\", 9);",
-        "\\tSDL_Log(\"PvZ stage: loading image group\");\\n\\tLoadGroup(\"LoadingImages\", 9);\\n\\tSDL_Log(\"PvZ stage: image group finished; loading fonts\");",
+        "\tLoadGroup(\"LoadingImages\", 9);",
+        "\tSDL_Log(\"PvZ stage: loading image group\");\n\tLoadGroup(\"LoadingImages\", 9);\n\tSDL_Log(\"PvZ stage: image group finished; loading fonts\");",
     ),
     (
-        "\\tLoadGroup(\"LoadingFonts\", 54);",
-        "\\tLoadGroup(\"LoadingFonts\", 54);\\n\\tSDL_Log(\"PvZ stage: font group finished\");",
+        "\tLoadGroup(\"LoadingFonts\", 54);",
+        "\tLoadGroup(\"LoadingFonts\", 54);\n\tSDL_Log(\"PvZ stage: font group finished\");",
     ),
     (
-        "\\tmMusic->MusicInit();",
-        "\\tSDL_Log(\"PvZ stage: initializing music\");\\n\\tmMusic->MusicInit();\\n\\tSDL_Log(\"PvZ stage: music initialized\");",
+        "\tmMusic->MusicInit();",
+        "\tSDL_Log(\"PvZ stage: initializing music\");\n\tmMusic->MusicInit();\n\tSDL_Log(\"PvZ stage: music initialized\");",
     ),
     (
-        "\\tPvzpFoleyInitialize(gLawnFoleyParamArray, std::size(gLawnFoleyParamArray));",
-        "\\tSDL_Log(\"PvZ stage: initializing Foley definitions\");\\n\\tPvzpFoleyInitialize(gLawnFoleyParamArray, std::size(gLawnFoleyParamArray));\\n\\tSDL_Log(\"PvZ stage: Foley definitions initialized\");",
+        "\tPvzpFoleyInitialize(gLawnFoleyParamArray, std::size(gLawnFoleyParamArray));",
+        "\tSDL_Log(\"PvZ stage: initializing Foley definitions\");\n\tPvzpFoleyInitialize(gLawnFoleyParamArray, std::size(gLawnFoleyParamArray));\n\tSDL_Log(\"PvZ stage: Foley definitions initialized\");",
     ),
     (
-        "\\tPvzpParticleLoadDefinitions(gLawnParticleArray, std::size(gLawnParticleArray));",
-        "\\tSDL_Log(\"PvZ stage: loading particle definitions\");\\n\\tPvzpParticleLoadDefinitions(gLawnParticleArray, std::size(gLawnParticleArray));\\n\\tSDL_Log(\"PvZ stage: particle definitions loaded\");",
+        "\tPvzpParticleLoadDefinitions(gLawnParticleArray, std::size(gLawnParticleArray));",
+        "\tSDL_Log(\"PvZ stage: loading particle definitions\");\n\tPvzpParticleLoadDefinitions(gLawnParticleArray, std::size(gLawnParticleArray));\n\tSDL_Log(\"PvZ stage: particle definitions loaded\");",
     ),
     (
-        "\\tLoadGroup(\"LoadingSounds\", 54);",
-        "\\tSDL_Log(\"PvZ stage: loading sound group\");\\n\\tLoadGroup(\"LoadingSounds\", 54);\\n\\tSDL_Log(\"PvZ stage: sound group finished\");",
+        "\tLoadGroup(\"LoadingSounds\", 54);",
+        "\tSDL_Log(\"PvZ stage: loading sound group\");\n\tLoadGroup(\"LoadingSounds\", 54);\n\tSDL_Log(\"PvZ stage: sound group finished\");",
     ),
 ]
 for old, new in stage_replacements:
