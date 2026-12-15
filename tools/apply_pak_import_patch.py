@@ -42,53 +42,59 @@ for old, new in replacements:
     source = source.replace(old, new, 1)
 
 
-# Make the Android package self-contained: bundle the integration repository's
-# Mixed Bag main.pak as an APK asset, then copy it into app-private storage on
-# first launch before SDL starts. No SAF picker or manual import is required.
-activity = Path("android/app/src/main/java/io/github/wszqkzqk/pvzportable/PvZPortableActivity.java")
-activity_source = activity.read_text(encoding="utf-8")
-old_gate = """        if (!hasGameResources(extDir)) {
-            super.onCreate(savedInstanceState);
-            startActivity(new Intent(this, ResourceImportActivity.class));
-            finish();
-            return;
-        }"""
-new_gate = """        if (!hasGameResources(extDir)) {
-            super.onCreate(savedInstanceState);
-            // Install the bundled PAK off the UI thread; SDL must not start
-            // until the complete archive is present in its resource folder.
-            android.widget.ProgressBar progress = new android.widget.ProgressBar(this);
-            progress.setIndeterminate(true);
-            setContentView(progress);
-            new Thread(() -> {
-                boolean installed = installBundledResources(extDir);
-                runOnUiThread(() -> {
-                    if (installed) {
-                        startActivity(new Intent(this, PvZPortableActivity.class));
-                    } else {
-                        android.widget.Toast.makeText(this,
-                            "Не удалось подготовить игровые ресурсы. Переустановите приложение.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                    }
-                    finish();
-                });
-            }, "PvZ-resource-install").start();
-            return;
-        }"""
-if activity_source.count(old_gate) != 1:
-    raise SystemExit("Could not locate unique Android first-launch import gate")
-activity_source = activity_source.replace(old_gate, new_gate, 1)
-method_marker = "    private static boolean hasGameResources(File dir) {"
-installer = """    private boolean installBundledResources(File dir) {
+# Make the Android package self-contained. A small ordinary Android Activity
+# installs the bundled PAK before the SDLActivity is ever created; this avoids
+# initializing the native engine against an empty resource directory.
+installer = Path("android/app/src/main/java/io/github/wszqkzqk/pvzportable/BundledResourceActivity.java")
+installer.write_text("""package io.github.wszqkzqk.pvzportable;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.util.Log;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+public class BundledResourceActivity extends Activity {
+    private static final String TAG = "PvZBundleSetup";
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        TextView status = new TextView(this);
+        status.setText("Подготовка Plants vs. Zombies: Mixed Bag…\\nПервый запуск может занять некоторое время.");
+        status.setTextSize(18);
+        status.setPadding(48, 48, 48, 48);
+        setContentView(status);
+
+        new Thread(() -> {
+            boolean ok = installResources();
+            runOnUiThread(() -> {
+                if (ok) {
+                    startActivity(new Intent(this, PvZPortableActivity.class));
+                } else {
+                    Toast.makeText(this, "Не удалось подготовить игровые файлы.", Toast.LENGTH_LONG).show();
+                }
+                finish();
+            });
+        }, "PvZ-bundled-resource-install").start();
+    }
+
+    private boolean installResources() {
+        File dir = getExternalFilesDir(null);
         if (dir == null) return false;
         try {
             if (!dir.exists() && !dir.mkdirs()) return false;
             File pak = new File(dir, "main.pak");
             if (!pak.isFile() || pak.length() < 100_000_000L) {
                 File temp = new File(dir, "main.pak.installing");
-                try (java.io.InputStream in = getAssets().open("main.pak");
-                     java.io.OutputStream out = new java.io.BufferedOutputStream(
-                         new java.io.FileOutputStream(temp), 1024 * 1024)) {
+                try (InputStream in = getAssets().open("main.pak");
+                     OutputStream out = new FileOutputStream(temp)) {
                     byte[] buffer = new byte[1024 * 1024];
                     int count;
                     while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
@@ -109,19 +115,48 @@ installer = """    private boolean installBundledResources(File dir) {
             }
             File properties = new File(dir, "properties");
             if (!properties.isDirectory() && !properties.mkdirs()) return false;
-            Log.i(TAG, "Bundled Mixed Bag resources ready: " + pak.length() + " bytes");
+            Log.i(TAG, "Bundled Mixed Bag PAK ready: " + pak.length() + " bytes");
             return true;
         } catch (Exception e) {
-            Log.e(TAG, "Bundled resource installation failed", e);
+            Log.e(TAG, "Could not install bundled Mixed Bag resources", e);
             return false;
         }
     }
+}
+""", encoding="utf-8")
 
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+manifest_source = manifest.read_text(encoding="utf-8")
+manifest_source = manifest_source.replace(
+    'android:name=".PvZPortableActivity"\n            android:theme=',
+    'android:name=".PvZPortableActivity"\n            android:exported="false"\n            android:theme=',
+    1
+)
+launcher_filter = """            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>"""
+if manifest_source.count(launcher_filter) != 1:
+    raise SystemExit("Could not locate unique game launcher intent filter")
+manifest_source = manifest_source.replace(launcher_filter, "", 1)
+new_activity = """
+        <activity
+            android:name=".BundledResourceActivity"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:screenOrientation="userLandscape"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 """
-if activity_source.count(method_marker) != 1:
-    raise SystemExit("Could not locate unique game-resource check method")
-activity_source = activity_source.replace(method_marker, installer + method_marker, 1)
-activity.write_text(activity_source, encoding="utf-8")
+manifest_source = manifest_source.replace(
+    '        <activity\n            android:name=".ResourceImportActivity"',
+    new_activity + '\n        <activity\n            android:name=".ResourceImportActivity"',
+    1
+)
+manifest.write_text(manifest_source, encoding="utf-8")
 
 gradle = Path("android/app/build.gradle")
 gradle_source = gradle.read_text(encoding="utf-8")
@@ -136,14 +171,13 @@ new_assets = """        main {
                 'src/main/java',
                 sdlJavaDir
             ]
-            // The integration repo owns the user-supplied Mixed Bag archive.
-            // It is packaged inside the APK and copied on first launch.
+            // Embed the supplied Mixed Bag PAK into the APK assets.
             assets.srcDirs += [file('../../../app/src/main/assets')]
         }"""
 if gradle_source.count(old_assets) != 1:
     raise SystemExit("Could not locate unique Android sourceSets block")
 gradle.write_text(gradle_source.replace(old_assets, new_assets, 1), encoding="utf-8")
-print("Applied self-contained APK asset packaging and first-launch extraction.")
+print("Applied standalone APK packaging and pre-SDL first-launch resource extraction.")
 
 target.write_text(source, encoding="utf-8")
 
