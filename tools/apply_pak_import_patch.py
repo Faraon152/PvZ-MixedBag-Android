@@ -54,6 +54,7 @@ old_gate = """        if (!hasGameResources(extDir)) {
             return;
         }"""
 new_gate = """        if (!hasGameResources(extDir)) {
+            super.onCreate(savedInstanceState);
             // Install the bundled PAK off the UI thread; SDL must not start
             // until the complete archive is present in its resource folder.
             android.widget.ProgressBar progress = new android.widget.ProgressBar(this);
