@@ -15,7 +15,10 @@ int main(int argc, char** argv) {
     AAssetManager manager{};
     AndroidPakArchive archive;
     std::string error;
-    assert(archive.open(&manager, argv[1], &error) && error.empty());
+    if (!archive.open(&manager, argv[1], &error) || !error.empty()) {
+        std::cerr << "PAK OPEN ERROR: " << error << std::endl;
+        return 1;
+    }
     assert(archive.entryCount() == 3438);
     assert(archive.contains("properties/resources.xml"));
 
