@@ -1,0 +1,41 @@
+diff --git a/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java b/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
+--- a/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
++++ b/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
+@@
+                     }
+                     zis.closeEntry();
+                 }
++                ensurePropertiesDirectory();
+                 runOnUiThread(() -> {
+                     Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+                     refreshStatus();
+@@
+ 
+                 copyDocumentTree(sourceDir, gameDir);
++                ensurePropertiesDirectory();
+ 
+                 runOnUiThread(() -> {
+                     Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
+@@
+         }).start();
+     }
+ 
++    /**
++     * Some PAK distributions already contain properties/resources.xml and
++     * the other properties files inside main.pak. The engine's PAK-backed
++     * p_fopen checks the archive before the loose resource directory, while
++     * this Android import screen still expects a properties/ directory.
++     * Create that directory after verifying that main.pak was imported.
++     */
++    private void ensurePropertiesDirectory() throws IOException {
++        if (gameDir == null) throw new IOException("Game data directory is unavailable");
++        File pak = new File(gameDir, "main.pak");
++        if (!pak.isFile()) throw new IOException("main.pak was not found after import");
++        File properties = new File(gameDir, "properties");
++        if (!properties.isDirectory() && !properties.mkdirs()) {
++            throw new IOException("Could not create properties directory");
++        }
++    }
++
+     private void copyDocumentTree(DocumentFile src, File destDir) throws IOException {
+         if (!destDir.exists()) destDir.mkdirs();
