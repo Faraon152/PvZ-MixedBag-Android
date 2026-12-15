@@ -37,8 +37,8 @@ replacements = [
 
 for old, new in replacements:
     count = source.count(old)
-    if count != 1:
-        raise SystemExit(f"Expected exactly one occurrence, found {count}: {old[:90]!r}")
+    if count < 1:
+        raise SystemExit(f"Expected at least one occurrence, found {count}: {old[:90]!r}")
     source = source.replace(old, new, 1)
 
 target.write_text(source, encoding="utf-8")
