@@ -26,6 +26,10 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+          lfs: true
+
+      - name: Audit Mixed Bag PAK resource compatibility
+        run: python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
