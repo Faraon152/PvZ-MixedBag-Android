@@ -1,7 +1,7 @@
 diff --git a/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java b/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
 --- a/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
 +++ b/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceImportActivity.java
-@@
+@@ -192,6 +192,7 @@
                      }
                      zis.closeEntry();
                  }
@@ -9,23 +9,22 @@ diff --git a/android/app/src/main/java/io/github/wszqkzqk/pvzportable/ResourceIm
                  runOnUiThread(() -> {
                      Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
                      refreshStatus();
-@@
+@@ -265,6 +266,7 @@
+                 }
  
                  copyDocumentTree(sourceDir, gameDir);
 +                ensurePropertiesDirectory();
  
                  runOnUiThread(() -> {
                      Toast.makeText(this, R.string.import_success, Toast.LENGTH_SHORT).show();
-@@
+@@ -279,6 +281,19 @@
          }).start();
      }
  
 +    /**
-+     * Some PAK distributions already contain properties/resources.xml and
-+     * the other properties files inside main.pak. The engine's PAK-backed
-+     * p_fopen checks the archive before the loose resource directory, while
-+     * this Android import screen still expects a properties/ directory.
-+     * Create that directory after verifying that main.pak was imported.
++     * A resource PAK may embed properties/resources.xml internally. The
++     * engine reads those files through its PAK-backed file interface, but
++     * the Android import screen also expects a properties/ marker directory.
 +     */
 +    private void ensurePropertiesDirectory() throws IOException {
 +        if (gameDir == null) throw new IOException("Game data directory is unavailable");
