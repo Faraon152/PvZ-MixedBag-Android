@@ -30,7 +30,7 @@ jobs:
 
       - name: Apply Android import compatibility patch
         working-directory: third_party/PvZ-Portable
-        run: git apply ../../patches/pvz-portable-pak-import.patch
+        run: python3 ../../tools/apply_pak_import_patch.py
 
       - name: Audit Mixed Bag PAK resource compatibility
         run: python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak
