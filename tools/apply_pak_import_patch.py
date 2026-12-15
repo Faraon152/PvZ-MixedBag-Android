@@ -41,6 +41,109 @@ for old, new in replacements:
         raise SystemExit(f"Expected at least one occurrence, found {count}: {old[:90]!r}")
     source = source.replace(old, new, 1)
 
+
+# Make the Android package self-contained: bundle the integration repository's
+# Mixed Bag main.pak as an APK asset, then copy it into app-private storage on
+# first launch before SDL starts. No SAF picker or manual import is required.
+activity = Path("android/app/src/main/java/io/github/wszqkzqk/pvzportable/PvZPortableActivity.java")
+activity_source = activity.read_text(encoding="utf-8")
+old_gate = """        if (!hasGameResources(extDir)) {
+            super.onCreate(savedInstanceState);
+            startActivity(new Intent(this, ResourceImportActivity.class));
+            finish();
+            return;
+        }"""
+new_gate = """        if (!hasGameResources(extDir)) {
+            // Install the bundled PAK off the UI thread; SDL must not start
+            // until the complete archive is present in its resource folder.
+            android.widget.ProgressBar progress = new android.widget.ProgressBar(this);
+            progress.setIndeterminate(true);
+            setContentView(progress);
+            new Thread(() -> {
+                boolean installed = installBundledResources(extDir);
+                runOnUiThread(() -> {
+                    if (installed) {
+                        startActivity(new Intent(this, PvZPortableActivity.class));
+                    } else {
+                        android.widget.Toast.makeText(this,
+                            "Не удалось подготовить игровые ресурсы. Переустановите приложение.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                    finish();
+                });
+            }, "PvZ-resource-install").start();
+            return;
+        }"""
+if activity_source.count(old_gate) != 1:
+    raise SystemExit("Could not locate unique Android first-launch import gate")
+activity_source = activity_source.replace(old_gate, new_gate, 1)
+method_marker = "    private static boolean hasGameResources(File dir) {"
+installer = """    private boolean installBundledResources(File dir) {
+        if (dir == null) return false;
+        try {
+            if (!dir.exists() && !dir.mkdirs()) return false;
+            File pak = new File(dir, "main.pak");
+            if (!pak.isFile() || pak.length() < 100_000_000L) {
+                File temp = new File(dir, "main.pak.installing");
+                try (java.io.InputStream in = getAssets().open("main.pak");
+                     java.io.OutputStream out = new java.io.BufferedOutputStream(
+                         new java.io.FileOutputStream(temp), 1024 * 1024)) {
+                    byte[] buffer = new byte[1024 * 1024];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                if (!temp.isFile() || temp.length() < 100_000_000L) {
+                    temp.delete();
+                    return false;
+                }
+                if (pak.exists() && !pak.delete()) {
+                    temp.delete();
+                    return false;
+                }
+                if (!temp.renameTo(pak)) {
+                    temp.delete();
+                    return false;
+                }
+            }
+            File properties = new File(dir, "properties");
+            if (!properties.isDirectory() && !properties.mkdirs()) return false;
+            Log.i(TAG, "Bundled Mixed Bag resources ready: " + pak.length() + " bytes");
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "Bundled resource installation failed", e);
+            return false;
+        }
+    }
+
+"""
+if activity_source.count(method_marker) != 1:
+    raise SystemExit("Could not locate unique game-resource check method")
+activity_source = activity_source.replace(method_marker, installer + method_marker, 1)
+activity.write_text(activity_source, encoding="utf-8")
+
+gradle = Path("android/app/build.gradle")
+gradle_source = gradle.read_text(encoding="utf-8")
+old_assets = """        main {
+            java.srcDirs = [
+                'src/main/java',
+                sdlJavaDir
+            ]
+        }"""
+new_assets = """        main {
+            java.srcDirs = [
+                'src/main/java',
+                sdlJavaDir
+            ]
+            // The integration repo owns the user-supplied Mixed Bag archive.
+            // It is packaged inside the APK and copied on first launch.
+            assets.srcDirs += [file('../../../app/src/main/assets')]
+        }"""
+if gradle_source.count(old_assets) != 1:
+    raise SystemExit("Could not locate unique Android sourceSets block")
+gradle.write_text(gradle_source.replace(old_assets, new_assets, 1), encoding="utf-8")
+print("Applied self-contained APK asset packaging and first-launch extraction.")
+
 target.write_text(source, encoding="utf-8")
 
 # Instrument the native startup boundary. The upstream code previously ignored
