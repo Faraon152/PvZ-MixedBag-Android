@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <android/native_window.h>
 #include <android_native_app_glue.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
@@ -27,6 +28,7 @@ struct RenderState {
     int32_t width = 0;
     int32_t height = 0;
     bool focused = true;
+    bool needsRedraw = false;
     bool pakChecked = false;
     float touchX = 0.0f;
     float touchY = 0.0f;
@@ -64,6 +66,15 @@ bool initEgl(ANativeWindow* window, RenderState& s) {
         destroyEgl(s);
         return false;
     }
+    EGLint format = 0;
+    if (eglGetConfigAttrib(s.display, config, EGL_NATIVE_VISUAL_ID, &format)) {
+        if (ANativeWindow_setBuffersGeometry(window, 0, 0, format) != 0) {
+            LOGE("ANativeWindow_setBuffersGeometry failed");
+        }
+    } else {
+        LOGE("eglGetConfigAttrib(EGL_NATIVE_VISUAL_ID) failed: 0x%x", eglGetError());
+    }
+
     const EGLint ctxAttrs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
     s.context = eglCreateContext(s.display, config, EGL_NO_CONTEXT, ctxAttrs);
     s.surface = eglCreateWindowSurface(s.display, config, window, nullptr);
@@ -148,6 +159,7 @@ void onAppCmd(android_app* app, int32_t cmd) {
                 if (initEgl(app->window, *s)) {
                     checkPak(app, *s);
                     initializeGraphics(*s);
+                    s->needsRedraw = true;
                 }
             }
             break;
@@ -167,6 +179,7 @@ void onAppCmd(android_app* app, int32_t cmd) {
                 eglQuerySurface(s->display, s->surface, EGL_HEIGHT, &s->height);
                 glViewport(0, 0, s->width, s->height);
             }
+            s->needsRedraw = true;
             break;
         default:
             break;
@@ -199,7 +212,9 @@ int32_t onInput(android_app* app, AInputEvent* event) {
 }
 
 void renderFrame(RenderState& s) {
-    if (s.display == EGL_NO_DISPLAY || s.surface == EGL_NO_SURFACE || !s.focused) return;
+    if (s.display == EGL_NO_DISPLAY || s.surface == EGL_NO_SURFACE ||
+        (!s.focused && !s.needsRedraw)) return;
+    s.needsRedraw = false;
     s.renderer.beginFrame(s.width, s.height);
     if (s.background && s.background->width && s.background->height) {
         const float aspect = static_cast<float>(s.background->width) / s.background->height;
@@ -230,9 +245,12 @@ void android_main(android_app* app) {
     while (true) {
         int events = 0;
         android_poll_source* source = nullptr;
-        const int timeout = (state.display == EGL_NO_DISPLAY || !state.focused) ? -1 : 0;
-        while (ALooper_pollOnce(timeout, nullptr, &events,
-                                reinterpret_cast<void**>(&source)) >= 0) {
+        while (true) {
+            const int timeout = (state.display == EGL_NO_DISPLAY ||
+                                 (!state.focused && !state.needsRedraw)) ? -1 : 0;
+            const int pollResult = ALooper_pollOnce(
+                timeout, nullptr, &events, reinterpret_cast<void**>(&source));
+            if (pollResult < 0) break;
             if (source) source->process(app, source);
             if (app->destroyRequested) {
                 releaseGraphics(state);
