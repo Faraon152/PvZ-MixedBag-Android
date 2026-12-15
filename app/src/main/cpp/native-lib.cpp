@@ -188,7 +188,7 @@ int32_t onInput(android_app* app, AInputEvent* event) {
     auto* s = static_cast<RenderState*>(app->userData);
     if (!s || AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
     const int32_t action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
-    const size_t index = std::min<size_t>(AMotionEvent_getActionIndex(event),
+    const size_t index = std::min<size_t>(((AMotionEvent_getAction(event) >> 8) & 0xff),
                                           AMotionEvent_getPointerCount(event) ? AMotionEvent_getPointerCount(event) - 1 : 0);
     if (AMotionEvent_getPointerCount(event) == 0) return 1;
     mapTouch(*s, AMotionEvent_getX(event, index), AMotionEvent_getY(event, index));
