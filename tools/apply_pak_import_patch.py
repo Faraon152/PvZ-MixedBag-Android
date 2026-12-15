@@ -81,7 +81,7 @@ lawn_source = lawn.read_text(encoding="utf-8")
 # be diagnosed without a PC or ADB. The file is:
 # Android/data/io.github.wszqkzqk.pvzportable/files/pvz-startup.log
 if "#include <fstream>" not in lawn_source:
-    lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\\n#include <fstream>\\n#include <string>", 1)
+    lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\n#include <fstream>\n#include <string>", 1)
 helper_marker = "bool gIsPartnerBuild = false;"
 helper = """static void PvzAndroidStartupFileLog(const char* message)
 {
@@ -173,8 +173,8 @@ for old, new in stage_replacements:
 # Mirror every stage checkpoint into a persistent text file.
 import re
 lawn_source = re.sub(
-    r'(\\tSDL_Log\\("(PvZ stage: [^"]+)"[^;]*\\);)',
-    lambda match: match.group(1) + '\\n\\tPvzAndroidStartupFileLog("' + match.group(2) + '");',
+    r'(\tSDL_Log\("(PvZ stage: [^"]+)"[^;]*\);)',
+    lambda match: match.group(1) + '\n\tPvzAndroidStartupFileLog("' + match.group(2) + '");',
     lawn_source,
 )
 lawn.write_text(lawn_source, encoding="utf-8")
