@@ -62,11 +62,6 @@ jobs:
 
       - name: Build release APK
         working-directory: third_party/PvZ-Portable/android
-        env:
-          ANDROID_NDK: ${{ env.ANDROID_NDK }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_ROOT }}
-          VCPKG_ROOT: ${{ env.VCPKG_ROOT }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle wrapper
