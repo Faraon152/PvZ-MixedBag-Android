@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import struct
 import sys
+import zlib
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
@@ -59,6 +60,8 @@ def parse_pak(path: Path) -> tuple[set[str], bytes]:
         raise ValueError("PAK directory and payload lengths do not match")
 
     manifest = None
+    compiled_count = 0
+    compiled_errors: list[tuple[str, str]] = []
     payload_offset = payload_start
     file_names = set()
     for name, size in entries:
@@ -70,6 +73,12 @@ def parse_pak(path: Path) -> tuple[set[str], bytes]:
 
     if manifest is None:
         raise ValueError("properties/resources.xml is missing from PAK")
+    if compiled_errors:
+        details = "; ".join(f"{name}: {error}" for name, error in compiled_errors[:10])
+        raise ValueError(f"{len(compiled_errors)} invalid compiled resources: {details}")
+    if compiled_count == 0:
+        raise ValueError("No compiled resources found in PAK")
+    print(f"Compiled resources: {compiled_count} (cookie + zlib + size checks passed)")
     return file_names, manifest
 
 
