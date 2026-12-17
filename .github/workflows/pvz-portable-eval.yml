@@ -46,7 +46,7 @@ jobs:
               names = [n.replace("\\\\", "/").lower() for n in z.namelist()]
               reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in names)
               particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in names)
-              assert reanim > 0 and particles > 0, (reanim, particles)
+              assert reanim == 146 and particles == 112, (reanim, particles)
               assert "reanim/loadbar_sprout.reanim" in names
               print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions")
           PY
