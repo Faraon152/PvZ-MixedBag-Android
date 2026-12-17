@@ -65,10 +65,25 @@ def parse_pak(path: Path) -> tuple[set[str], bytes]:
     payload_offset = payload_start
     file_names = set()
     for name, size in entries:
-        normalized = name.replace("/", "\\").casefold()
+        normalized = name.replace("/", "\\\\").casefold()
         file_names.add(normalized)
-        if normalized == "properties\\resources.xml":
-            manifest = decode(raw[payload_offset:payload_offset + size])
+        payload = raw[payload_offset:payload_offset + size]
+        if normalized == "properties\\\\resources.xml":
+            manifest = decode(payload)
+        if normalized.startswith("compiled\\\\") and normalized.endswith(".compiled"):
+            compiled_count += 1
+            compiled = decode(payload)
+            try:
+                if len(compiled) < 8:
+                    raise ValueError("header shorter than 8 bytes")
+                cookie, expected_size = struct.unpack_from("<II", compiled, 0)
+                if cookie != 0xDEADFED4:
+                    raise ValueError(f"bad cookie 0x{cookie:08X}")
+                decoded = zlib.decompress(compiled[8:])
+                if len(decoded) != expected_size:
+                    raise ValueError(f"decompressed size {len(decoded)} != header {expected_size}")
+            except (ValueError, zlib.error, struct.error) as exc:
+                compiled_errors.append((name, str(exc)))
         payload_offset += size
 
     if manifest is None:
