@@ -339,3 +339,66 @@ lawn_source = re.sub(
 )
 lawn.write_text(lawn_source, encoding="utf-8")
 print("Applied LawnApp startup and loading-thread stage diagnostics.")
+
+
+# Android fix: DefinitionIsCompiled() can find compiled files inside main.pak,
+# but the original reader used std::ifstream only. Use OpenPakFile as fallback.
+definition = Path("src/PvzpLib/Definition.cpp")
+definition_source = definition.read_text(encoding="utf-8")
+old_reader = """\tstd::ifstream aFileStream(Sexy::PathFromU8(aFullCompiledPath), std::ios::binary);
+\tif (!aFileStream)
+\t{
+\t\taFileStream.open(Sexy::PathFromU8(theCompiledFilePath), std::ios::binary);
+\t}
+
+\tif (!aFileStream) return false;
+
+\taFileStream.seekg(0, std::ios::end);
+\tsize_t aCompressedSize = (size_t)aFileStream.tellg();
+\taFileStream.seekg(0, std::ios::beg);
+\tstd::vector<uint8_t> aCompressedBuffer(aCompressedSize);
+\taFileStream.read(reinterpret_cast<char*>(aCompressedBuffer.data()), (std::streamsize)aCompressedSize);
+\tbool aReadCompressedFailed = !aFileStream || (size_t)aFileStream.gcount() != aCompressedSize;
+\tif (aReadCompressedFailed) {
+\t\tPvzpLogLn("Failed to read compiled file: {}", theCompiledFilePath);
+\t\treturn false;
+\t}
+"""
+new_reader = """\tstd::vector<uint8_t> aCompressedBuffer;
+\tstd::ifstream aFileStream(Sexy::PathFromU8(aFullCompiledPath), std::ios::binary);
+\tif (aFileStream)
+\t{
+\t\taFileStream.seekg(0, std::ios::end);
+\t\tconst auto aFileSize = aFileStream.tellg();
+\t\tif (aFileSize <= 0) return false;
+\t\taCompressedBuffer.resize(static_cast<size_t>(aFileSize));
+\t\taFileStream.seekg(0, std::ios::beg);
+\t\taFileStream.read(reinterpret_cast<char*>(aCompressedBuffer.data()), static_cast<std::streamsize>(aCompressedBuffer.size()));
+\t\tif (!aFileStream || static_cast<size_t>(aFileStream.gcount()) != aCompressedBuffer.size())
+\t\t{
+\t\t\tPvzpLogLn("Failed to read compiled cache file: {}", aFullCompiledPath);
+\t\t\treturn false;
+\t\t}
+\t}
+\telse
+\t{
+\t\tPFilePtr aPakFile = OpenPakFile(theCompiledFilePath.c_str(), "rb");
+\t\tif (!aPakFile) return false;
+\t\tif (gPakInterface->FSeek(aPakFile.get(), 0, SEEK_END) != 0) return false;
+\t\tconst int aFileSize = gPakInterface->FTell(aPakFile.get());
+\t\tif (aFileSize <= 0) return false;
+\t\taCompressedBuffer.resize(static_cast<size_t>(aFileSize));
+\t\tif (gPakInterface->FSeek(aPakFile.get(), 0, SEEK_SET) != 0) return false;
+\t\tconst size_t aRead = gPakInterface->FRead(aCompressedBuffer.data(), 1, aFileSize, aPakFile.get());
+\t\tif (aRead != aCompressedBuffer.size())
+\t\t{
+\t\t\tPvzpLogLn("Failed to read compiled PAK resource: {}", theCompiledFilePath);
+\t\t\treturn false;
+\t\t}
+\t}
+\tconst size_t aCompressedSize = aCompressedBuffer.size();
+"""
+if definition_source.count(old_reader) != 1:
+    raise SystemExit("Could not locate the unique compiled-definition reader block; refusing to patch")
+definition.write_text(definition_source.replace(old_reader, new_reader, 1), encoding="utf-8")
+print("Patched compiled-definition loading to read resources from PAK archives.")
