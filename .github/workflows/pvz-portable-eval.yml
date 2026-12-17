@@ -73,8 +73,15 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle wrapper
-          ./gradlew assembleRelease --no-daemon \
-            -PcmakeArgs=-DCMAKE_C_FLAGS=-flto,-DCMAKE_CXX_FLAGS=-flto,-DCMAKE_SHARED_LINKER_FLAGS=-flto
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon \
+              -PcmakeArgs=-DCMAKE_C_FLAGS=-flto,-DCMAKE_CXX_FLAGS=-flto,-DCMAKE_SHARED_LINKER_FLAGS=-flto; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Gradle build failed; retrying after transient repository errors (attempt $attempt/3)"
+            sleep $((attempt * 30))
+          done
 
       - name: Verify APK exists and report size
         shell: bash
@@ -84,6 +91,21 @@ jobs:
           test -s "$APK"
           mkdir -p dist
           cp "$APK" dist/pvz-portable-upstream-arm64.apk
+          python3 - <<'PY'
+          import hashlib, zipfile
+          apk = "dist/pvz-portable-upstream-arm64.apk"
+          expected_size = 113242012
+          expected_sha256 = "53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("assets/main.pak")
+              assert info.file_size == expected_size, f"Wrong main.pak size: {info.file_size}"
+              digest = hashlib.sha256()
+              with z.open(info) as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              assert digest.hexdigest() == expected_sha256, f"Wrong main.pak hash: {digest.hexdigest()}"
+          print("Verified bundled Mixed Bag main.pak: size and SHA-256 match.")
+          PY
           sha256sum dist/pvz-portable-upstream-arm64.apk
           ls -lh dist/pvz-portable-upstream-arm64.apk
 
