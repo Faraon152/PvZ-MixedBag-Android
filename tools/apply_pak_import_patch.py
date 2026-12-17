@@ -67,7 +67,7 @@ public class BundledResourceActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TextView status = new TextView(this);
-        status.setText("PLANTS VS. ZOMBIES: MIXED BAG\\nANDROID TEST BUILD 66\\nПроверка игровых ресурсов…");
+        status.setText("PLANTS VS. ZOMBIES: MIXED BAG\\nANDROID TEST BUILD 67\\nПроверка игровых ресурсов…");
         status.setTextSize(22);
         status.setGravity(android.view.Gravity.CENTER);
         status.setTextColor(0xFFFFFFFF);
@@ -135,7 +135,7 @@ if '<string name="app_name">PvZ Portable</string>' not in strings_source:
     raise SystemExit("Could not locate upstream app_name string")
 strings_file.write_text(strings_source.replace(
     '<string name="app_name">PvZ Portable</string>',
-    '<string name="app_name">PvZ Mixed Bag BUILD 66</string>', 1
+    '<string name="app_name">PvZ Mixed Bag BUILD 67</string>', 1
 ), encoding="utf-8")
 
 manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -405,29 +405,46 @@ new_reader = """\tstd::vector<uint8_t> aCompressedBuffer;
 \t};
 \t// Prefer the authoritative resource in main.pak. A stale or truncated
 \t// cache64 file from an earlier failed launch must never mask this entry.
-\tconst PakRecord* aPakRecord = gPakInterface->FindRecord(theCompiledFilePath);
 \tbool aLoaded = false;
-\tif (aPakRecord != nullptr && aPakRecord->mCollection != nullptr &&
-\t\taPakRecord->mSize > 0 && aPakRecord->mStartPos >= 0)
 \t{
-\t\tstd::vector<uint8_t> aTemp(static_cast<size_t>(aPakRecord->mSize));
-\t\tsize_t aRead = 0;
-\t#ifdef PVZP_LOW_MEMORY
-\t\taRead = aPakRecord->mCollection->ReadAt(aTemp.data(), aPakRecord->mStartPos, aPakRecord->mSize);
-\t#else
-\t\tstd::memcpy(aTemp.data(),
-\t\t\tstatic_cast<const uint8_t*>(aPakRecord->mCollection->mDataPtr) + aPakRecord->mStartPos,
-\t\t\taTemp.size());
-\t\taRead = aTemp.size();
-\t#endif
-\t\tif (aRead == aTemp.size() && aHasValidHeader(aTemp))
+\t\t// Use the engine's own PAK stream API instead of reaching into
+\t\t// PakCollection storage. FRead handles normal and LOW_MEMORY builds,
+\t\t// including archive XOR decoding and record boundaries.
+\t\tPFilePtr aPakFile = OpenPakFile(theCompiledFilePath.c_str(), "rb");
+\t\tif (aPakFile && aPakFile->mRecord != nullptr)
 \t\t{
-\t\t\taCompressedBuffer.swap(aTemp);
-\t\t\taLoaded = true;
-\t\t\tPvzpLogLn("Read compiled resource directly from main.pak: {} bytes from {}", aCompressedBuffer.size(), theCompiledFilePath);
+\t\t\tconst bool aSeekEndOk = gPakInterface->FSeek(aPakFile.get(), 0, SEEK_END) == 0;
+\t\t\tconst int aPakSize = aSeekEndOk ? gPakInterface->FTell(aPakFile.get()) : -1;
+\t\t\tconst bool aSeekStartOk = aPakSize > 0 &&
+\t\t\t\tgPakInterface->FSeek(aPakFile.get(), 0, SEEK_SET) == 0;
+\t\t\tif (aSeekStartOk)
+\t\t\t{
+\t\t\t\tstd::vector<uint8_t> aTemp(static_cast<size_t>(aPakSize));
+\t\t\t\tconst size_t aRead = gPakInterface->FRead(
+\t\t\t\t\taTemp.data(), 1, aPakSize, aPakFile.get());
+\t\t\t\tif (aRead == aTemp.size() && aHasValidHeader(aTemp))
+\t\t\t\t{
+\t\t\t\t\taCompressedBuffer.swap(aTemp);
+\t\t\t\t\taLoaded = true;
+\t\t\t\t\tPvzpLogLn("Read compiled resource through PAK stream: {} bytes from {}",
+\t\t\t\t\t\taCompressedBuffer.size(), theCompiledFilePath);
+\t\t\t\t}
+\t\t\t\telse
+\t\t\t\t{
+\t\t\t\t\tPvzpLogLn("PAK stream returned invalid compiled resource: path={}, expected={}, actual={}",
+\t\t\t\t\t\ttheCompiledFilePath, aTemp.size(), aRead);
+\t\t\t\t}
+\t\t\t}
+\t\t\telse
+\t\t\t{
+\t\t\t\tPvzpLogLn("Could not seek compiled resource in PAK: path={}, size={}",
+\t\t\t\t\ttheCompiledFilePath, aPakSize);
+\t\t\t}
 \t\t}
 \t\telse
-\t\t\tPvzpLogLn("Invalid compiled resource entry in main.pak: path={}, expected={}, actual={}", theCompiledFilePath, aTemp.size(), aRead);
+\t\t{
+\t\t\tPvzpLogLn("Compiled resource has no PAK record: {}", theCompiledFilePath);
+\t\t}
 \t}
 \tif (!aLoaded)
 \t\taLoaded = aReadLooseFile(aFullCompiledPath);
