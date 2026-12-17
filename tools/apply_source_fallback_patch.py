@@ -12,6 +12,7 @@ if "installSourceFallback(dir)" not in source:
     import_anchor = "import java.io.OutputStream;\n"
     extra_imports = (
         "import java.io.FileNotFoundException;\n"
+        "import java.io.IOException;\n"
         "import java.util.zip.ZipEntry;\n"
         "import java.util.zip.ZipInputStream;\n"
     )
