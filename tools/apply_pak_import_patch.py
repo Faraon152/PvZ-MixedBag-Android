@@ -187,6 +187,20 @@ if gradle_source.count(old_assets) != 1:
 gradle.write_text(gradle_source.replace(old_assets, new_assets, 1), encoding="utf-8")
 print("Applied standalone APK packaging and pre-SDL first-launch resource extraction.")
 
+# Maven Central can rate-limit GitHub-hosted runners. Prefer Google's public
+# mirror for Maven Central artifacts in both plugin and dependency resolution.
+settings = Path("android/settings.gradle")
+settings_source = settings.read_text(encoding="utf-8")
+repo_block = "repositories {\n        google()"
+if settings_source.count(repo_block) != 2:
+    raise SystemExit("Could not locate both Gradle repository blocks")
+settings_source = settings_source.replace(
+    repo_block,
+    "repositories {\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }\n        google()"
+)
+settings.write_text(settings_source, encoding="utf-8")
+print("Configured Maven Central mirror to reduce CI HTTP 429 failures.")
+
 target.write_text(source, encoding="utf-8")
 
 # Instrument the native startup boundary. The upstream code previously ignored
