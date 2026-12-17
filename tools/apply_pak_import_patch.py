@@ -180,7 +180,7 @@ new_assets = """        main {
                 sdlJavaDir
             ]
             // Embed the supplied Mixed Bag PAK into the APK assets.
-            assets.srcDirs += [file('../../../app/src/main/assets')]
+            assets.srcDirs += [file('../../../../app/src/main/assets')]
         }"""
 if gradle_source.count(old_assets) != 1:
     raise SystemExit("Could not locate unique Android sourceSets block")
