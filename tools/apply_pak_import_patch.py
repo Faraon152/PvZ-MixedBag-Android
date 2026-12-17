@@ -365,62 +365,65 @@ old_reader = """\tstd::ifstream aFileStream(Sexy::PathFromU8(aFullCompiledPath),
 \t}
 """
 new_reader = """\tstd::vector<uint8_t> aCompressedBuffer;
+\tauto aHasValidHeader = [](const std::vector<uint8_t>& aData) -> bool
+\t{
+\t\tif (aData.size() < sizeof(CompressedDefinitionHeader)) return false;
+\t\tconst auto* aHeader = reinterpret_cast<const CompressedDefinitionHeader*>(aData.data());
+\t\treturn aHeader->mCookie == 0xDEADFED4L && aHeader->mUncompressedSize > 0;
+\t};
 \tauto aReadLooseFile = [&](const std::string& aPath) -> bool
 \t{
 \t\tstd::ifstream aStream(Sexy::PathFromU8(aPath), std::ios::binary);
 \t\tif (!aStream) return false;
 \t\taStream.seekg(0, std::ios::end);
 \t\tconst auto aEnd = aStream.tellg();
-\t\tif (aEnd <= 0)
-\t\t{
-\t\t\tPvzpLogLn("Compiled loose file is empty: {}", aPath);
-\t\t\treturn false;
-\t\t}
+\t\tif (aEnd <= 0) return false;
 \t\tstd::vector<uint8_t> aTemp(static_cast<size_t>(aEnd));
 \t\taStream.seekg(0, std::ios::beg);
 \t\taStream.read(reinterpret_cast<char*>(aTemp.data()), static_cast<std::streamsize>(aTemp.size()));
-\t\tif (!aStream || static_cast<size_t>(aStream.gcount()) != aTemp.size())
+\t\tif (!aStream || static_cast<size_t>(aStream.gcount()) != aTemp.size() || !aHasValidHeader(aTemp))
 \t\t{
-\t\t\tPvzpLogLn("Short read from compiled loose file: {}", aPath);
+\t\t\tPvzpLogLn("Ignoring invalid compiled cache/loose file: {}", aPath);
 \t\t\treturn false;
 \t\t}
 \t\taCompressedBuffer.swap(aTemp);
-\t\tPvzpLogLn("Read compiled loose file: {} bytes from {}", aCompressedBuffer.size(), aPath);
+\t\tPvzpLogLn("Read valid compiled loose file: {} bytes from {}", aCompressedBuffer.size(), aPath);
 \t\treturn true;
 \t};
-\tbool aLoaded = aReadLooseFile(aFullCompiledPath);
+\t// Prefer the authoritative resource in main.pak. A stale or truncated
+\t// cache64 file from an earlier failed launch must never mask this entry.
+\tconst PakRecord* aPakRecord = gPakInterface->FindRecord(theCompiledFilePath);
+\tbool aLoaded = false;
+\tif (aPakRecord != nullptr && aPakRecord->mCollection != nullptr &&
+\t\taPakRecord->mSize > 0 && aPakRecord->mStartPos >= 0)
+\t{
+\t\tstd::vector<uint8_t> aTemp(static_cast<size_t>(aPakRecord->mSize));
+\t\tsize_t aRead = 0;
+\t#ifdef PVZP_LOW_MEMORY
+\t\taRead = aPakRecord->mCollection->ReadAt(aTemp.data(), aPakRecord->mStartPos, aPakRecord->mSize);
+\t#else
+\t\tstd::memcpy(aTemp.data(),
+\t\t\tstatic_cast<const uint8_t*>(aPakRecord->mCollection->mDataPtr) + aPakRecord->mStartPos,
+\t\t\taTemp.size());
+\t\taRead = aTemp.size();
+\t#endif
+\t\tif (aRead == aTemp.size() && aHasValidHeader(aTemp))
+\t\t{
+\t\t\taCompressedBuffer.swap(aTemp);
+\t\t\taLoaded = true;
+\t\t\tPvzpLogLn("Read compiled resource directly from main.pak: {} bytes from {}", aCompressedBuffer.size(), theCompiledFilePath);
+\t\t}
+\t\telse
+\t\t\tPvzpLogLn("Invalid compiled resource entry in main.pak: path={}, expected={}, actual={}", theCompiledFilePath, aTemp.size(), aRead);
+\t}
+\tif (!aLoaded)
+\t\taLoaded = aReadLooseFile(aFullCompiledPath);
 \tif (!aLoaded)
 \t\taLoaded = aReadLooseFile(theCompiledFilePath);
 \tif (!aLoaded)
 \t{
-\t\tPFilePtr aPakFile = OpenPakFile(theCompiledFilePath.c_str(), "rb");
-\t\tif (!aPakFile)
-\t\t{
-\t\t\tPvzpLogLn("Compiled resource not found in cache, loose files, or PAK: {}", theCompiledFilePath);
-\t\t\treturn false;
-\t\t}
-\t\tconst bool aFromPak = aPakFile->mFP == nullptr;
-\t\tconst int aSeekEnd = gPakInterface->FSeek(aPakFile.get(), 0, SEEK_END);
-\t\tconst int aFileSize = aSeekEnd == 0 ? gPakInterface->FTell(aPakFile.get()) : -1;
-\t\tif (aFileSize <= 0)
-\t\t{
-\t\t\tPvzpLogLn("Invalid compiled resource size: path={}, seek={}, size={}, pak={}", theCompiledFilePath, aSeekEnd, aFileSize, aFromPak);
-\t\t\treturn false;
-\t\t}
-\t\taCompressedBuffer.resize(static_cast<size_t>(aFileSize));
-\t\tconst int aSeekStart = gPakInterface->FSeek(aPakFile.get(), 0, SEEK_SET);
-\t\tif (aSeekStart != 0)
-\t\t{
-\t\t\tPvzpLogLn("Cannot rewind compiled resource: path={}, result={}", theCompiledFilePath, aSeekStart);
-\t\t\treturn false;
-\t\t}
-\t\tconst size_t aRead = gPakInterface->FRead(aCompressedBuffer.data(), 1, aFileSize, aPakFile.get());
-\t\tif (aRead != aCompressedBuffer.size())
-\t\t{
-\t\t\tPvzpLogLn("Short read of compiled resource: path={}, expected={}, actual={}, pak={}", theCompiledFilePath, aCompressedBuffer.size(), aRead, aFromPak);
-\t\t\treturn false;
-\t\t}
-\t\tPvzpLogLn("Read compiled resource: {} bytes from {} ({})", aRead, theCompiledFilePath, aFromPak ? "PAK" : "loose file");
+\t\tPvzpLogLn("Compiled resource not found or invalid in PAK/cache/loose files: {}", theCompiledFilePath);
+\t\treturn false;
 \t}
 \tconst size_t aCompressedSize = aCompressedBuffer.size();
 """
