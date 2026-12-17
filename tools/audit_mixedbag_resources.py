@@ -65,12 +65,12 @@ def parse_pak(path: Path) -> tuple[set[str], bytes]:
     payload_offset = payload_start
     file_names = set()
     for name, size in entries:
-        normalized = name.replace("/", "\\\\").casefold()
+        normalized = name.replace("/", "\\").casefold()
         file_names.add(normalized)
         payload = raw[payload_offset:payload_offset + size]
-        if normalized == "properties\\\\resources.xml":
+        if normalized == "properties\\resources.xml":
             manifest = decode(payload)
-        if normalized.startswith("compiled\\\\") and normalized.endswith(".compiled"):
+        if normalized.startswith("compiled\\") and normalized.endswith(".compiled"):
             compiled_count += 1
             compiled = decode(payload)
             try:
@@ -98,7 +98,7 @@ def parse_pak(path: Path) -> tuple[set[str], bytes]:
 
 
 def normalize_path(path: str) -> str:
-    return path.replace("/", "\\").replace("\\\\", "\\").casefold()
+    return path.replace("/", "\\").replace("\\", "\\").casefold()
 
 
 def image_candidates(path: str) -> list[str]:
