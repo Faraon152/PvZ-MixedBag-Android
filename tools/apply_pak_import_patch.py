@@ -429,7 +429,7 @@ new_reader = """\tstd::vector<uint8_t> aCompressedBuffer;
 """
 if definition_source.count(old_reader) != 1:
     raise SystemExit("Could not locate the unique compiled-definition reader block; refusing to patch")
-definition.write_text(definition_source.replace(old_reader, new_reader, 1), encoding="utf-8")
+definition_source = definition_source.replace(old_reader, new_reader, 1)
 
 # Reject corrupt/truncated compiled buffers instead of returning partially
 # decompressed memory that can later be interpreted as a missing definition.
@@ -452,6 +452,14 @@ new_uncompress = """\tconst int aResult = uncompress(aUncompressedBuffer, &aUnco
 if definition_source.count(old_uncompress) != 1:
     raise SystemExit("Could not locate unique compiled-definition decompression block")
 definition_source = definition_source.replace(old_uncompress, new_uncompress, 1)
+required_definition_markers = (
+    "Read compiled resource directly from main.pak",
+    "Compiled resource not found or invalid in PAK/cache/loose files",
+    "Compiled definition decompression failed",
+)
+missing_definition_markers = [marker for marker in required_definition_markers if marker not in definition_source]
+if missing_definition_markers:
+    raise SystemExit(f"Compiled-definition patch incomplete; missing markers: {missing_definition_markers}")
 definition.write_text(definition_source, encoding="utf-8")
 print("Added strict zlib validation for compiled reanimation definitions.")
 
