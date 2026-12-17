@@ -67,7 +67,7 @@ public class BundledResourceActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TextView status = new TextView(this);
-        status.setText("PLANTS VS. ZOMBIES: MIXED BAG\\nANDROID TEST BUILD 67\\nПроверка игровых ресурсов…");
+        status.setText("PLANTS VS. ZOMBIES: MIXED BAG\\nANDROID TEST BUILD 73\\nПроверка игровых ресурсов…");
         status.setTextSize(22);
         status.setGravity(android.view.Gravity.CENTER);
         status.setTextColor(0xFFFFFFFF);
@@ -135,7 +135,7 @@ if '<string name="app_name">PvZ Portable</string>' not in strings_source:
     raise SystemExit("Could not locate upstream app_name string")
 strings_file.write_text(strings_source.replace(
     '<string name="app_name">PvZ Portable</string>',
-    '<string name="app_name">PvZ Mixed Bag BUILD 67</string>', 1
+    '<string name="app_name">PvZ Mixed Bag BUILD 73</string>', 1
 ), encoding="utf-8")
 
 manifest = Path("android/app/src/main/AndroidManifest.xml")
@@ -494,3 +494,35 @@ definition.write_text(definition_source, encoding="utf-8")
 print("Added strict zlib validation for compiled reanimation definitions.")
 
 print("Patched compiled-definition loading to read resources from PAK archives.")
+
+# Emit the exact compatibility failure when a legacy compiled definition can be
+# be decompressed and read from the PAK but its serialized DefMap is not
+# compatible with this 64-bit engine. This separates I/O failures from schema
+# and pointer-layout failures in the next Android log.
+definition_source = definition.read_text(encoding="utf-8")
+old_hash_check = """\tif (aCashHash != aDefHash) {
+\t\tPvzpLogLn("Compiled file schema wrong: {}", theCompiledFilePath);
+\t\treturn false;
+\t} // a hash mismatch means the cached data is stale
+"""
+new_hash_check = """\tif (aCashHash != aDefHash) {
+\t\tPvzpLogLn("Compiled schema mismatch: path={}, stored_hash=0x{:08X}, engine_hash=0x{:08X}, payload_size={}, engine_def_size={}",
+\t\t\ttheCompiledFilePath, aCashHash, aDefHash, aUncompressedSize, theDefMap->mDefSize);
+\t\treturn false;
+\t} // a hash mismatch means the cached data is stale
+"""
+if definition_source.count(old_hash_check) != 1:
+    raise SystemExit("Could not locate unique compiled schema hash check")
+definition_source = definition_source.replace(old_hash_check, new_hash_check, 1)
+old_compile = """\tbool aResult = DefinitionCompileFile(theXMLFilePath, aCompiledFilePath, theDefMap, theDefinition);
+\tPvzpLogLn("compile {} ms:'{}'", (int)aTimer.GetDuration(), aCompiledFilePath);
+"""
+new_compile = """\tbool aResult = DefinitionCompileFile(theXMLFilePath, aCompiledFilePath, theDefMap, theDefinition);
+\tPvzpLogLn("compile {} ms:'{}' (source_xml='{}')", (int)aTimer.GetDuration(), aCompiledFilePath, theXMLFilePath);
+"""
+if definition_source.count(old_compile) != 1:
+    raise SystemExit("Could not locate unique XML fallback compile log")
+definition_source = definition_source.replace(old_compile, new_compile, 1)
+definition.write_text(definition_source, encoding="utf-8")
+print("Added exact compiled-schema hash and XML fallback diagnostics.")
+
