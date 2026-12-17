@@ -32,6 +32,28 @@ jobs:
         working-directory: third_party/PvZ-Portable
         run: python3 ../../tools/apply_pak_import_patch.py
 
+      - name: Add original XML source fallback installer
+        run: python3 tools/apply_source_fallback_patch.py
+
+      - name: Validate optional GOTY source fallback archive
+        shell: bash
+        run: |
+          if [ -s app/src/main/assets/source-fallback.zip ]; then
+            python3 - <<'PY'
+          import zipfile
+          path = "app/src/main/assets/source-fallback.zip"
+          with zipfile.ZipFile(path) as z:
+              names = [n.replace("\\\\", "/").lower() for n in z.namelist()]
+              reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in names)
+              particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in names)
+              assert reanim > 0 and particles > 0, (reanim, particles)
+              assert "reanim/loadbar_sprout.reanim" in names
+              print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions")
+          PY
+          else
+            echo "::warning::source-fallback.zip missing; incompatible legacy definitions may still fail."
+          fi
+
       - name: Audit Mixed Bag PAK resource compatibility
         run: python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak
 
