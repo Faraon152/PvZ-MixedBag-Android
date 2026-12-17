@@ -483,7 +483,7 @@ if definition_source.count(old_uncompress) != 1:
     raise SystemExit("Could not locate unique compiled-definition decompression block")
 definition_source = definition_source.replace(old_uncompress, new_uncompress, 1)
 required_definition_markers = (
-    "Read compiled resource directly from main.pak",
+    "Read compiled resource through PAK stream",
     "Compiled resource not found or invalid in PAK/cache/loose files",
     "Compiled definition decompression failed",
 )
