@@ -67,8 +67,11 @@ public class BundledResourceActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         TextView status = new TextView(this);
-        status.setText("Подготовка Plants vs. Zombies: Mixed Bag…\\nПервый запуск может занять некоторое время.");
-        status.setTextSize(18);
+        status.setText("PLANTS VS. ZOMBIES: MIXED BAG\\nANDROID TEST BUILD 66\\nПроверка игровых ресурсов…");
+        status.setTextSize(22);
+        status.setGravity(android.view.Gravity.CENTER);
+        status.setTextColor(0xFFFFFFFF);
+        status.setBackgroundColor(0xFF17241B);
         status.setPadding(48, 48, 48, 48);
         setContentView(status);
 
@@ -124,6 +127,16 @@ public class BundledResourceActivity extends Activity {
     }
 }
 """, encoding="utf-8")
+
+# Give this test APK an unmistakable launcher identity as well as a visible splash marker.
+strings_file = Path("android/app/src/main/res/values/strings.xml")
+strings_source = strings_file.read_text(encoding="utf-8")
+if '<string name="app_name">PvZ Portable</string>' not in strings_source:
+    raise SystemExit("Could not locate upstream app_name string")
+strings_file.write_text(strings_source.replace(
+    '<string name="app_name">PvZ Portable</string>',
+    '<string name="app_name">PvZ Mixed Bag BUILD 66</string>', 1
+), encoding="utf-8")
 
 manifest = Path("android/app/src/main/AndroidManifest.xml")
 manifest_source = manifest.read_text(encoding="utf-8")
