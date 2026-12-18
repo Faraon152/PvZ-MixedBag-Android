@@ -35,11 +35,14 @@ jobs:
       - name: Add original XML source fallback installer
         run: python3 tools/apply_source_fallback_patch.py
 
-      - name: Validate optional GOTY source fallback archive
+      - name: Validate required GOTY source fallback archive
         shell: bash
         run: |
-          if [ -s app/src/main/assets/source-fallback.zip ]; then
-            python3 - <<'PY'
+          test -s app/src/main/assets/source-fallback.zip || {
+            echo "::error::source-fallback.zip is missing. Commit it at app/src/main/assets/source-fallback.zip before building."
+            exit 1
+          }
+          python3 - <<'PY'
           import zipfile
           path = "app/src/main/assets/source-fallback.zip"
           with zipfile.ZipFile(path) as z:
@@ -50,9 +53,6 @@ jobs:
               assert "reanim/loadbar_sprout.reanim" in names
               print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions")
           PY
-          else
-            echo "::warning::source-fallback.zip missing; incompatible legacy definitions may still fail."
-          fi
 
       - name: Audit Mixed Bag PAK resource compatibility
         run: python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak
