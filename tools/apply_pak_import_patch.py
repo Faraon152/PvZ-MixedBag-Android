@@ -544,6 +544,26 @@ selector_replacements = [
         '\t// Mixed Bag PAK has no Zombatar resources; do not load this group.',
     ),
     (
+        '\tmZombatarWidget = std::make_unique<ZombatarWidget>(this);',
+        '\t// ZombatarWidget requires assets absent from the Mixed Bag PAK; omit it on Android.',
+    ),
+    (
+        '\t\tmZombatarWidget->Move(aNewX + BOARD_WIDTH, aNewY);',
+        '\t\tif (mZombatarWidget) mZombatarWidget->Move(aNewX + BOARD_WIDTH, aNewY);',
+    ),
+    (
+        '\ttheWidgetManager->AddWidget(mZombatarWidget.get());',
+        '\tif (mZombatarWidget) theWidgetManager->AddWidget(mZombatarWidget.get());',
+    ),
+    (
+        '\ttheWidgetManager->RemoveWidget(mZombatarWidget.get());',
+        '\tif (mZombatarWidget) theWidgetManager->RemoveWidget(mZombatarWidget.get());',
+    ),
+    (
+        '\tmWidgetManager->BringToFront(mZombatarWidget.get());',
+        '\tif (mZombatarWidget) mWidgetManager->BringToFront(mZombatarWidget.get());',
+    ),
+    (
         '\tmZombatarButton->mClip = false;\n\tmZombatarButton->mBtnNoDraw = true;\n\tmZombatarButton->mMouseVisible = false;',
         '\tmZombatarButton->mClip = false;\n\tmZombatarButton->mBtnNoDraw = true;\n\tmZombatarButton->mMouseVisible = false;\n\tmZombatarButton->mDisabled = true;\n\tmZombatarButton->mVisible = false;',
     ),
