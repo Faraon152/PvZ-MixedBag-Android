@@ -256,7 +256,7 @@ lawn_source = lawn.read_text(encoding="utf-8")
 if "#include <fstream>" not in lawn_source:
     lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\n#include <fstream>\n#include <string>", 1)
 helper_marker = "bool gIsPartnerBuild = false;"
-helper = """static void PvzAndroidStartupFileLog(const char* message)
+helper = """void PvzAndroidStartupFileLog(const char* message)
 {
 #if defined(__ANDROID__) && !defined(__TERMUX__)
     const char* resourcePath = SDL_GetAndroidExternalStoragePath();
@@ -389,6 +389,18 @@ lawn_source = lawn_source.replace(old_flags, new_flags, 1)
 
 lawn.write_text(lawn_source, encoding="utf-8")
 print("Applied LawnApp startup and loading-thread stage diagnostics.")
+
+# Export the persistent startup logger to widget and framework translation units.
+header = Path("src/LawnApp.h")
+header_source = header.read_text(encoding="utf-8")
+header_marker = "extern bool gIsPartnerBuild;"
+declaration = "void PvzAndroidStartupFileLog(const char* message);"
+if declaration not in header_source:
+    if header_source.count(header_marker) != 1:
+        raise SystemExit("Could not locate unique LawnApp.h logger declaration point")
+    header_source = header_source.replace(header_marker, declaration + "\\n" + header_marker, 1)
+header.write_text(header_source, encoding="utf-8")
+
 
 
 # Android fix: DefinitionIsCompiled() can find compiled files inside main.pak,
