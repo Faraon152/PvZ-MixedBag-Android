@@ -532,6 +532,42 @@ print("Added strict zlib validation for compiled reanimation definitions.")
 
 print("Patched compiled-definition loading to read resources from PAK archives.")
 
+
+# Mixed Bag's main.pak contains no Zombatar assets. The upstream selector
+# eagerly loads DelayLoad_Zombatar while constructing the main menu, so omit
+# that resource group and make the unsupported entry point inert.
+selector = Path("src/Lawn/Widget/GameSelector.cpp")
+selector_source = selector.read_text(encoding="utf-8")
+selector_replacements = [
+    (
+        '\tmLoadedResourceNames.push_back("DelayLoad_Zombatar");',
+        '\t// Mixed Bag PAK has no Zombatar resources; do not load this group.',
+    ),
+    (
+        '\tmZombatarButton->mClip = false;\n\tmZombatarButton->mBtnNoDraw = true;\n\tmZombatarButton->mMouseVisible = false;',
+        '\tmZombatarButton->mClip = false;\n\tmZombatarButton->mBtnNoDraw = true;\n\tmZombatarButton->mMouseVisible = false;\n\tmZombatarButton->mDisabled = true;\n\tmZombatarButton->mVisible = false;',
+    ),
+    (
+        '\tmZombatarButton->mDisabled = false;\n\tmZombatarButton->mVisible = true;',
+        '\tmZombatarButton->mDisabled = true;\n\tmZombatarButton->mVisible = false;',
+    ),
+    (
+        'void GameSelector::ShowZombatarScreen()\n{\n\tif (!mZombatarWidget)',
+        'void GameSelector::ShowZombatarScreen()\n{\n\t// Zombatar is not part of the supplied Mixed Bag resource set.\n\treturn;\n\tif (!mZombatarWidget)',
+    ),
+]
+for old, new in selector_replacements:
+    count = selector_source.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"Could not safely apply Zombatar compatibility patch; expected one "
+            f"occurrence, found {count}: {old[:100]!r}"
+        )
+    selector_source = selector_source.replace(old, new, 1)
+selector.write_text(selector_source, encoding="utf-8")
+print("Disabled eager Zombatar loading and hid its unsupported menu entry.")
+
+
 # Emit the exact compatibility failure when a legacy compiled definition can be
 # be decompressed and read from the PAK but its serialized DefMap is not
 # compatible with this 64-bit engine. This separates I/O failures from schema
