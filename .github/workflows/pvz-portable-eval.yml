@@ -38,6 +38,7 @@ jobs:
       - name: Validate required GOTY source fallback archive
         shell: bash
         run: |
+          test -s app/src/main/assets/IceTrail.trail || { echo "::error::IceTrail.trail is missing."; exit 1; }
           test -s app/src/main/assets/source-fallback.zip || {
             echo "::error::source-fallback.zip is missing. Commit it at app/src/main/assets/source-fallback.zip before building."
             exit 1
@@ -51,7 +52,9 @@ jobs:
               particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in names)
               assert reanim == 146 and particles == 112, (reanim, particles)
               assert "reanim/loadbar_sprout.reanim" in names
-              print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions")
+              trail = open("app/src/main/assets/IceTrail.trail", "rb").read()
+              assert b"<Image>IMAGE_ICETRAIL</Image>" in trail and len(trail) == 211
+              print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions; IceTrail.trail present")
           PY
 
       - name: Export Mixed Bag PAK resource manifest
