@@ -93,7 +93,34 @@ s, count = re.subn(
 )
 if count != 1:
     raise SystemExit(f"TitleScreen ButtonDepress handler: expected 1 match, found {count}")
+
 title.write_text(s, encoding="utf-8")
+
+# Android may deliver a valid touch sequence while the native window focus
+# flag is transiently false (system bars / activity insets). The button's
+# visual pressed state already confirms the pointer is over it; do not discard
+# the release solely because WidgetManager::mHasFocus is false on Android.
+button = Path("src/SexyAppFramework/widget/ButtonWidget.cpp")
+s = button.read_text(encoding="utf-8")
+old = """\tif (mIsOver && mWidgetManager->mHasFocus)
+\t\tmButtonListener->ButtonDepress(mId);"""
+new = """#if defined(__ANDROID__) && !defined(__TERMUX__)
+\t// Android touch input is authoritative here. Window focus can briefly be
+\t// false while system bars/insets are being handled, even though the button
+\t// received the down event and is still under the pointer on release.
+\tif (mIsOver)
+\t\tmButtonListener->ButtonDepress(mId);
+#else
+\tif (mIsOver && mWidgetManager->mHasFocus)
+\t\tmButtonListener->ButtonDepress(mId);
+#endif"""
+if old in s:
+    if s.count(old) != 1:
+        raise SystemExit(f"ButtonWidget MouseUp condition: expected 1 match, found {s.count(old)}")
+    s = s.replace(old, new, 1)
+elif new not in s:
+    raise SystemExit("ButtonWidget MouseUp condition is neither original nor patched")
+button.write_text(s, encoding="utf-8")
 
 lawn = Path("src/LawnApp.cpp")
 s = lawn.read_text(encoding="utf-8")
