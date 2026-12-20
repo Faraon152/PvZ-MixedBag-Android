@@ -61,8 +61,9 @@ jobs:
             --output build-reports/mixedbag-resource-manifest.json
 
       - name: Audit Mixed Bag PAK resource compatibility
-        run: python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak \
-          --resources-cpp third_party/PvZ-Portable/src/Resources.cpp
+        run: |
+          python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak \
+            --resources-cpp third_party/PvZ-Portable/src/Resources.cpp
 
       - name: Upload Mixed Bag resource analysis
         if: always()
