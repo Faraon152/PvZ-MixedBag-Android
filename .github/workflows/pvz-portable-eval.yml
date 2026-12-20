@@ -32,6 +32,10 @@ jobs:
         working-directory: third_party/PvZ-Portable
         run: python3 ../../tools/apply_pak_import_patch.py
 
+      - name: Configure Android display and trace Start transition
+        working-directory: third_party/PvZ-Portable
+        run: python3 ../../tools/apply_android_display_start_patch.py
+
       - name: Add original XML source fallback installer
         run: python3 tools/apply_source_fallback_patch.py
 
