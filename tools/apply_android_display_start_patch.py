@@ -161,26 +161,34 @@ lawn = Path("src/LawnApp.cpp")
 s = lawn.read_text(encoding="utf-8")
 s = replace_once(
     s,
-    "void LawnApp::LoadingCompleted()\\n{",
-    "void LawnApp::LoadingCompleted()\\n{\\n\\tPvzAndroidStartupFileLog(\\"LoadingCompleted entered\\");",
+    """void LawnApp::LoadingCompleted()
+{""",
+    """void LawnApp::LoadingCompleted()
+{
+	PvzAndroidStartupFileLog("LoadingCompleted entered");""",
     "LoadingCompleted entry",
 )
 s = replace_once(
     s,
-    '\\tmResourceManager->DeleteImage("IMAGE_TITLESCREEN");',
-    '\\tmResourceManager->DeleteImage("IMAGE_TITLESCREEN");\\n\\tPvzAndroidStartupFileLog("LoadingCompleted: IMAGE_TITLESCREEN deleted");',
+    """	mResourceManager->DeleteImage("IMAGE_TITLESCREEN");""",
+    """	mResourceManager->DeleteImage("IMAGE_TITLESCREEN");
+	PvzAndroidStartupFileLog("LoadingCompleted: IMAGE_TITLESCREEN deleted");""",
     "title image deletion",
 )
 s = replace_once(
     s,
-    "void LawnApp::ShowGameSelector()\\n{",
-    "void LawnApp::ShowGameSelector()\\n{\\n\\tPvzAndroidStartupFileLog(\\"ShowGameSelector entered\\");",
+    """void LawnApp::ShowGameSelector()
+{""",
+    """void LawnApp::ShowGameSelector()
+{
+	PvzAndroidStartupFileLog("ShowGameSelector entered");""",
     "ShowGameSelector entry",
 )
 s = replace_once(
     s,
-    "\\tmWidgetManager->SetFocus(mGameSelector.get());",
-    "\\tmWidgetManager->SetFocus(mGameSelector.get());\\n\\tPvzAndroidStartupFileLog(\\"ShowGameSelector exit: selector focused\\");",
+    """	mWidgetManager->SetFocus(mGameSelector.get());""",
+    """	mWidgetManager->SetFocus(mGameSelector.get());
+	PvzAndroidStartupFileLog("ShowGameSelector exit: selector focused");""",
     "ShowGameSelector exit",
 )
 lawn.write_text(s, encoding="utf-8")
@@ -189,32 +197,49 @@ selector = Path("src/Lawn/Widget/GameSelector.cpp")
 s = selector.read_text(encoding="utf-8")
 s = replace_once(
     s,
-    '\\tfor (std::string& resource : mLoadedResourceNames)\\n\\t\\tPvzpLoadResources(resource.c_str());',
-    '\\tfor (std::string& resource : mLoadedResourceNames)\\n\\t{\\n\\t\\tPvzAndroidStartupFileLog((std::string("GameSelector: before PvzpLoadResources: ") + resource).c_str());\\n\\t\\tPvzpLoadResources(resource.c_str());\\n\\t\\tPvzAndroidStartupFileLog((std::string("GameSelector: after PvzpLoadResources: ") + resource).c_str());\\n\\t}',
+    """	for (std::string& resource : mLoadedResourceNames)
+		PvzpLoadResources(resource.c_str());""",
+    """	for (std::string& resource : mLoadedResourceNames)
+	{
+		PvzAndroidStartupFileLog((std::string("GameSelector: before PvzpLoadResources: ") + resource).c_str());
+		PvzpLoadResources(resource.c_str());
+		PvzAndroidStartupFileLog((std::string("GameSelector: after PvzpLoadResources: ") + resource).c_str());
+	}""",
     "GameSelector delayed resource load",
 )
 s = replace_once(
     s,
-    '\\tReanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);',
-    '\\tReanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);\\n\\tPvzAndroidStartupFileLog("GameSelector: selector AddReanimation returned");',
+    """	Reanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);""",
+    """	Reanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);
+	PvzAndroidStartupFileLog("GameSelector: selector AddReanimation returned");""",
     "selector AddReanimation",
 )
 s = replace_once(
     s,
-    '\\tSyncProfile(false);',
-    '\\tSyncProfile(false);\\n\\tPvzAndroidStartupFileLog("GameSelector: SyncProfile(false) returned");',
+    """	SyncProfile(false);""",
+    """	SyncProfile(false);
+	PvzAndroidStartupFileLog("GameSelector: SyncProfile(false) returned");""",
     "SyncProfile",
 )
 s = replace_once(
     s,
-    '\\tmAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);',
-    '\\tmAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);\\n\\tPvzAndroidStartupFileLog("GameSelector: AchievementsWidget constructed");',
+    """	mAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);""",
+    """	mAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);
+	PvzAndroidStartupFileLog("GameSelector: AchievementsWidget constructed");""",
     "AchievementsWidget",
 )
 s = replace_once(
     s,
-    "void GameSelector::Draw(Graphics* g)\\n{",
-    "void GameSelector::Draw(Graphics* g)\\n{\\n\\tstatic bool aLoggedFirstFrame = false;\\n\\tif (!aLoggedFirstFrame)\\n\\t{\\n\\t\\tPvzAndroidStartupFileLog(\\"GameSelector::Draw first frame\\");\\n\\t\\taLoggedFirstFrame = true;\\n\\t}",
+    """void GameSelector::Draw(Graphics* g)
+{""",
+    """void GameSelector::Draw(Graphics* g)
+{
+	static bool aLoggedFirstFrame = false;
+	if (!aLoggedFirstFrame)
+	{
+		PvzAndroidStartupFileLog("GameSelector::Draw first frame");
+		aLoggedFirstFrame = true;
+	}""",
     "GameSelector first draw",
 )
 selector.write_text(s, encoding="utf-8")
@@ -222,11 +247,25 @@ selector.write_text(s, encoding="utf-8")
 # Capture the actual fatal/resource error before SDL displays a modal dialog.
 base = Path("src/SexyAppFramework/SexyAppBase.cpp")
 s = base.read_text(encoding="utf-8")
-old_popup = '\\t\\tif (std::this_thread::get_id() == mPrimaryThreadId)\\n\\t\\t\\tSDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);'
-new_popup = '\\t\\tif (std::this_thread::get_id() == mPrimaryThreadId)\\n\\t\\t{\\n\\t\\t\\tconst char* aLogPath = SDL_GetAndroidExternalStoragePath();\\n\\t\\t\\tif (aLogPath != nullptr) std::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "Popup: " << theString << std::endl;\\n\\t\\t\\tSDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);\\n\\t\\t}'
-s = replace_once(s, old_popup, new_popup, "Popup error text")
-old_resource = '\\tPopup(aMessage);'
-new_resource = '\\tif (const char* aLogPath = SDL_GetAndroidExternalStoragePath(); aLogPath != nullptr)\\n\\t\\tstd::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "ShowResourceError: " << aError << std::endl;\\n\\tPopup(aMessage);'
-s = replace_once(s, old_resource, new_resource, "ShowResourceError text")
+s = replace_once(
+    s,
+    """		if (std::this_thread::get_id() == mPrimaryThreadId)
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);""",
+    """		if (std::this_thread::get_id() == mPrimaryThreadId)
+		{
+			const char* aLogPath = SDL_GetAndroidExternalStoragePath();
+			if (aLogPath != nullptr) std::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "Popup: " << theString << std::endl;
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);
+		}""",
+    "Popup error text",
+)
+s = replace_once(
+    s,
+    """	Popup(aMessage);""",
+    """	if (const char* aLogPath = SDL_GetAndroidExternalStoragePath(); aLogPath != nullptr)
+		std::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "ShowResourceError: " << aError << std::endl;
+	Popup(aMessage);""",
+    "ShowResourceError text",
+)
 base.write_text(s, encoding="utf-8")
 print("Added persistent Start transition, selector construction, first-frame, and resource error checkpoints.")
