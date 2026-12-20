@@ -398,7 +398,7 @@ declaration = "void PvzAndroidStartupFileLog(const char* message);"
 if declaration not in header_source:
     if header_source.count(header_marker) != 1:
         raise SystemExit("Could not locate unique LawnApp.h logger declaration point")
-    header_source = header_source.replace(header_marker, declaration + "\\n" + header_marker, 1)
+    header_source = header_source.replace(header_marker, declaration + "\n" + header_marker, 1)
 header.write_text(header_source, encoding="utf-8")
 
 
