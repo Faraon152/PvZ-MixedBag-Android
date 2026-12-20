@@ -265,7 +265,7 @@ helper = """void PvzAndroidStartupFileLog(const char* message)
         std::ofstream log(std::string(resourcePath) + "/pvz-startup.log", std::ios::app);
         if (log)
         {
-            log << message << '\n';
+            log << message << '\\n';
             log.flush();
         }
     }
