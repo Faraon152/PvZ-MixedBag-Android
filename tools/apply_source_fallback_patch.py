@@ -42,7 +42,7 @@ if "installSourceFallback(dir)" not in source:
      * start; without it, incompatible legacy compiled definitions may fail.
      */
     private boolean installSourceFallback(File root) {
-        File marker = new File(root, ".source-fallback-v1.ok");
+        File marker = new File(root, ".source-fallback-v2.ok");
         if (marker.isFile()) return true;
         try (InputStream asset = getAssets().open("source-fallback.zip");
              ZipInputStream zip = new ZipInputStream(asset)) {
@@ -73,10 +73,20 @@ if "installSourceFallback(dir)" not in source:
                 }
                 zip.closeEntry();
             }
-            try (FileOutputStream out = new FileOutputStream(marker)) {
-                out.write(("files=" + files + "\n").getBytes("UTF-8"));
+            File trailFile = new File(root, "particles/IceTrail.trail");
+            File trailParent = trailFile.getParentFile();
+            if (trailParent != null && !trailParent.isDirectory() && !trailParent.mkdirs()) {
+                throw new IOException("Cannot create " + trailParent);
             }
-            Log.i(TAG, "Installed " + files + " original XML source files");
+            try (InputStream trailAsset = getAssets().open("IceTrail.trail");
+                 FileOutputStream trailOut = new FileOutputStream(trailFile)) {
+                int count;
+                while ((count = trailAsset.read(buffer)) != -1) trailOut.write(buffer, 0, count);
+            }
+            try (FileOutputStream out = new FileOutputStream(marker)) {
+                out.write(("files=" + files + "\ntrail=particles/IceTrail.trail\n").getBytes("UTF-8"));
+            }
+            Log.i(TAG, "Installed " + files + " original XML source files and IceTrail.trail");
             return true;
         } catch (FileNotFoundException missing) {
             Log.w(TAG, "source-fallback.zip is not bundled; legacy XML fallback is unavailable");
