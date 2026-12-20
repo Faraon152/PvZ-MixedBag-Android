@@ -35,9 +35,6 @@ jobs:
       - name: Add original XML source fallback installer
         run: python3 tools/apply_source_fallback_patch.py
 
-      - name: Disable unsupported Zombatar widget on Android
-        run: python3 tools/disable_android_zombatar.py
-
       - name: Validate required GOTY source fallback archive
         shell: bash
         run: |
