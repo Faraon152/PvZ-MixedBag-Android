@@ -129,7 +129,7 @@ def image_candidates(path: str) -> list[str]:
 def source_resource_references(source_path: Path) -> dict[str, list[tuple[str, str]]]:
     """Return Get*Throw IDs grouped by Extract*Resources function."""
     source = source_path.read_text(encoding="utf-8")
-    pattern = re.compile(r"bool\\s+Sexy::(Extract\\w+Resources)\\s*\\([^)]*\\)\\s*\\{")
+    pattern = re.compile(r"bool\s+Sexy::(Extract\w+Resources)\s*\([^)]*\)\s*\{")
     refs: dict[str, list[tuple[str, str]]] = {}
     for match in pattern.finditer(source):
         depth = 1
@@ -145,7 +145,7 @@ def source_resource_references(source_path: Path) -> dict[str, list[tuple[str, s
             raise ValueError(f"Unclosed function body: {match.group(1)}")
         body = source[start:pos - 1]
         refs[match.group(1)] = re.findall(
-            r'Get(Image|Font|Sound)Throw\\s*\\(\\s*"([^"]+)"\\s*\\)', body
+            r'Get(Image|Font|Sound)Throw\s*\(\s*"([^"]+)"\s*\)', body
         )
     return refs
 
