@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export a safe, text-only PAK resource manifest for compatibility analysis."""
 from __future__ import annotations
-import argparse, json, re
+import argparse, json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from audit_mixedbag_resources import parse_pak, normalize_path, image_candidates, SOUND_EXTENSIONS, source_resource_references
@@ -53,7 +53,7 @@ def main() -> int:
         "relevant_image_files": sorted(p for p in files if p.startswith("images\\"))
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Exported {len(entries)} manifest entries; {len(missing)} source ID mismatches -> {args.output}")
     return 0
 if __name__ == "__main__":
