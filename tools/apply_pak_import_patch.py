@@ -618,6 +618,14 @@ new_load = """\t// Mixed Bag stores these assets in separate groups with renamed
 \t\treturn;
 \t}
 \tmCompletedLoadingThreadTasks += aAchievementTasks;
+\tconst int aAwardScreenTasks = mResourceManager->GetNumResources("DelayLoad_AwardScreen") * 9;
+\tif (!mResourceManager->LoadResources("DelayLoad_AwardScreen"))
+\t{
+\t\tShowResourceError();
+\t\tmLoadingFailed = true;
+\t\treturn;
+\t}
+\tmCompletedLoadingThreadTasks += aAwardScreenTasks;
 \tconst int aQuickPlayTasks = mResourceManager->GetNumResources("DelayLoad_QuickPlay") * 9;
 \tif (!mResourceManager->LoadResources("DelayLoad_QuickPlay"))
 \t{
@@ -631,7 +639,7 @@ if lawn_source.count(old_load) != 1:
     raise SystemExit("Could not locate unique LoadingImages load point for Mixed Bag alias groups")
 lawn_source = lawn_source.replace(old_load, new_load, 1)
 old_tasks = '\tmNumLoadingThreadTasks += 636;'
-new_tasks = old_tasks + '\n\tmNumLoadingThreadTasks += (mResourceManager->GetNumResources("DelayLoad_Achievements") + mResourceManager->GetNumResources("DelayLoad_QuickPlay")) * 9;'
+new_tasks = old_tasks + '\n\tmNumLoadingThreadTasks += (mResourceManager->GetNumResources("DelayLoad_Achievements") + mResourceManager->GetNumResources("DelayLoad_AwardScreen") + mResourceManager->GetNumResources("DelayLoad_QuickPlay")) * 9;'
 if lawn_source.count(old_tasks) != 1:
     raise SystemExit("Could not locate unique loading-task total")
 lawn_source = lawn_source.replace(old_tasks, new_tasks, 1)
