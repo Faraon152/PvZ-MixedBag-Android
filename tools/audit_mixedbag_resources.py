@@ -151,6 +151,9 @@ def source_resource_references(source_path: Path) -> dict[str, list[tuple[str, s
 
 
 def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
+    # Mixed Bag has no Zombatar assets; Android disables this optional feature.
+    # Report its missing IDs, but do not let them block the build.
+    non_blocking_groups = {"ExtractDelayLoad_ZombatarResources"}
     """Compare every upstream Get*Throw ID with the IDs declared in the PAK manifest."""
     manifest_ids: set[tuple[str, str]] = set()
     for group in root.findall("Resources"):
@@ -173,13 +176,22 @@ def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
     print(f"Upstream source: {source_path}")
     print(f"Get*Throw references: {total} across {len(refs)} extraction groups")
     print(f"Missing typed resource IDs: {sum(map(len, missing_by_group.values()))}")
+    blocking_missing = {
+        function: missing
+        for function, missing in missing_by_group.items()
+        if function not in non_blocking_groups
+    }
     for function, missing in missing_by_group.items():
-        print(f"=== {function} ({len(missing)} missing) ===")
+        status = "NON-BLOCKING (unsupported feature)" if function in non_blocking_groups else "BLOCKING"
+        print(f"=== {function} ({len(missing)} missing; {status}) ===")
         for kind, resource_id in missing:
             print(f"  {kind}:{resource_id}")
-    if missing_by_group:
+    if blocking_missing:
         return False
-    print("Source ID audit: PASS (all Get*Throw IDs exist in PAK manifest)")
+    if missing_by_group:
+        print("Source ID audit: PASS (all blocking Get*Throw IDs exist; unsupported groups excluded)")
+    else:
+        print("Source ID audit: PASS (all Get*Throw IDs exist in PAK manifest)")
     return True
 
 
