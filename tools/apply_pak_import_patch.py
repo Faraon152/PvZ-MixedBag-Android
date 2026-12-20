@@ -599,3 +599,169 @@ definition_source = definition_source.replace(old_compile, new_compile, 1)
 definition.write_text(definition_source, encoding="utf-8")
 print("Added exact compiled-schema hash and XML fallback diagnostics.")
 
+
+
+# Mixed Bag uses renamed achievement and quick-play resource IDs. Resolve the
+# pinned engine's legacy IDs to real assets present in main.pak. The two
+# source groups are loaded before LoadingImages so every alias is backed by
+# an initialized image, not merely a manifest entry.
+lawn = Path("src/LawnApp.cpp")
+lawn_source = lawn.read_text(encoding="utf-8")
+old_load = '\tLoadGroup("LoadingImages", 9);'
+new_load = """\t// Mixed Bag stores these assets in separate groups with renamed IDs.
+\t// Load them first; ResourceManager aliases below then resolve to live images.
+\tconst int aAchievementTasks = mResourceManager->GetNumResources("DelayLoad_Achievements") * 9;
+\tif (!mResourceManager->LoadResources("DelayLoad_Achievements"))
+\t{
+\t\tShowResourceError();
+\t\tmLoadingFailed = true;
+\t\treturn;
+\t}
+\tmCompletedLoadingThreadTasks += aAchievementTasks;
+\tconst int aQuickPlayTasks = mResourceManager->GetNumResources("DelayLoad_QuickPlay") * 9;
+\tif (!mResourceManager->LoadResources("DelayLoad_QuickPlay"))
+\t{
+\t\tShowResourceError();
+\t\tmLoadingFailed = true;
+\t\treturn;
+\t}
+\tmCompletedLoadingThreadTasks += aQuickPlayTasks;
+\tLoadGroup("LoadingImages", 9);"""
+if lawn_source.count(old_load) != 1:
+    raise SystemExit("Could not locate unique LoadingImages load point for Mixed Bag alias groups")
+lawn_source = lawn_source.replace(old_load, new_load, 1)
+old_tasks = '\tmNumLoadingThreadTasks += 636;'
+new_tasks = old_tasks + '\n\tmNumLoadingThreadTasks += (mResourceManager->GetNumResources("DelayLoad_Achievements") + mResourceManager->GetNumResources("DelayLoad_QuickPlay")) * 9;'
+if lawn_source.count(old_tasks) != 1:
+    raise SystemExit("Could not locate unique loading-task total")
+lawn_source = lawn_source.replace(old_tasks, new_tasks, 1)
+lawn.write_text(lawn_source, encoding="utf-8")
+print("Preloaded Mixed Bag achievement and quick-play image groups.")
+
+# Runtime aliases are intentionally narrow: each target ID is present in the
+# Mixed Bag PAK manifest, and the groups above ensure the targets are loaded
+# before the upstream LoadingImages extractor requests the legacy IDs.
+resource_manager = Path("src/SexyAppFramework/misc/ResourceManager.cpp")
+rm_source = resource_manager.read_text(encoding="utf-8")
+if "#include <map>" not in rm_source:
+    rm_source = rm_source.replace("#include <memory>", "#include <memory>\n#include <map>", 1)
+alias_marker = "SharedImageRef ResourceManager::GetImage(const std::string &theId)"
+alias_helper = """static const std::string* PvzMixedBagImageAlias(const std::string& theId)
+{
+\tstatic const std::map<std::string, std::string> aliases = {
+\t\t{"IMAGE_ACHEESEMENTS_BACK_HIGHLIGHT", "IMAGE_ACHIEVEMENT_BACK_GLOW"},
+\t\t{"IMAGE_ACHEESEMENTS_BEJEWELED", "IMAGE_ACHIEVEMENT_BEJEWELED"},
+\t\t{"IMAGE_ACHEESEMENTS_BOOKWORM", "IMAGE_ACHIEVEMENT_BOOKWORM"},
+\t\t{"IMAGE_ACHEESEMENTS_CHINA", "IMAGE_ACHIEVEMENT_TILE_CHINA"},
+\t\t{"IMAGE_ACHEESEMENTS_CHUZZLE", "IMAGE_ACHIEVEMENT_CHUZZLE"},
+\t\t{"IMAGE_ACHEESEMENTS_HOLE_TILE", "IMAGE_ACHIEVEMENT_TILE"},
+\t\t{"IMAGE_ACHEESEMENTS_ICONS", "IMAGE_ACHIEVEMENTS_PORTRAITS"},
+\t\t{"IMAGE_ACHEESEMENTS_MORE_BUTTON", "IMAGE_ACHIEVEMENT_MORE"},
+\t\t{"IMAGE_ACHEESEMENTS_MORE_BUTTON_HIGHLIGHT", "IMAGE_ACHIEVEMENT_MORE_HIGHLIGHT"},
+\t\t{"IMAGE_ACHEESEMENTS_MORE_ROCK", "IMAGE_ACHIEVEMENT_ROCK"},
+\t\t{"IMAGE_ACHEESEMENTS_PEGGLE", "IMAGE_ACHIEVEMENT_PEGGLE"},
+\t\t{"IMAGE_ACHEESEMENTS_PIPE", "IMAGE_ACHIEVEMENT_PIPE"},
+\t\t{"IMAGE_ACHEESEMENTS_TOP_BUTTON", "IMAGE_ACHIEVEMENT_TOP"},
+\t\t{"IMAGE_ACHEESEMENTS_TOP_BUTTON_HIGHLIGHT", "IMAGE_ACHIEVEMENT_TOP_HIGHLIGHT"},
+\t\t{"IMAGE_ACHEESEMENTS_ZUMA", "IMAGE_ACHIEVEMENT_ZUMA"},
+\t\t{"IMAGE_QUICKPLAY_BACK_BUTTON", "IMAGE_QUICKPLAY_LEFT_BUTTON"},
+\t\t{"IMAGE_QUICKPLAY_BACK_BUTTON_HIGHLIGHT", "IMAGE_QUICKPLAY_BACK_HIGHLIGHT"},
+\t\t{"IMAGE_QUICKPLAY_MINIGAMES_BUTTON", "IMAGE_QUICKPLAY_BUTTON"},
+\t\t{"IMAGE_QUICKPLAY_MINIGAMES_BUTTON_HIGHLIGHT", "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT"},
+\t\t{"IMAGE_QUICKPLAY_MINIGAMES_CLOUD", "IMAGE_CLOUD_FOREGROUND"},
+\t\t{"IMAGE_QUICKPLAY_PUZZLES_BUTTON", "IMAGE_QUICKPLAY_BUTTON"},
+\t\t{"IMAGE_QUICKPLAY_PUZZLES_BUTTON_HIGHLIGHT", "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT"},
+\t\t{"IMAGE_QUICKPLAY_PUZZLES_CLOUD", "IMAGE_CLOUD_FOREGROUND"},
+\t\t{"IMAGE_QUICKPLAY_SURVIVAL_BUTTON", "IMAGE_QUICKPLAY_BUTTON"},
+\t\t{"IMAGE_QUICKPLAY_SURVIVAL_BUTTON_HIGHLIGHT", "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT"},
+\t\t{"IMAGE_QUICKPLAY_SURVIVAL_CLOUD", "IMAGE_CLOUD_FOREGROUND"},
+\t\t{"IMAGE_SELECTORSCREEN_ACHIEVEMENTS_BG", "IMAGE_ACHIEVEMENT_SELECTOR_TILE"},
+\t\t{"IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL", "IMAGE_ACHIEVEMENT_BUTTON"},
+\t\t{"IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL_PRESS", "IMAGE_ACHIEVEMENT_HIGHLIGHT"},
+\t\t{"IMAGE_SELECTORSCREEN_MOREWAYSTOPLAY_BG", "IMAGE_QUICKPLAY_BACKGROUND"},
+\t};
+\tauto it = aliases.find(theId);
+\treturn it == aliases.end() ? nullptr : &it->second;
+}
+
+"""
+if rm_source.count(alias_marker) != 1:
+    raise SystemExit("Could not locate unique ResourceManager::GetImage insertion point")
+if "PvzMixedBagImageAlias" not in rm_source:
+    rm_source = rm_source.replace(alias_marker, alias_helper + alias_marker, 1)
+old_get = """SharedImageRef ResourceManager::GetImage(const std::string &theId)
+{
+\tResMap::iterator anItr = mImageMap.find(theId);
+\tif (anItr != mImageMap.end())
+\t\treturn ((ImageRes*)anItr->second.get())->mImage;
+\telse
+\t\treturn nullptr;
+}"""
+new_get = """SharedImageRef ResourceManager::GetImage(const std::string &theId)
+{
+\tResMap::iterator anItr = mImageMap.find(theId);
+\tif (anItr != mImageMap.end())
+\t\treturn ((ImageRes*)anItr->second.get())->mImage;
+
+\tconst std::string* anAlias = PvzMixedBagImageAlias(theId);
+\tif (anAlias != nullptr)
+\t{
+\t\tResMap::iterator anAliasItr = mImageMap.find(*anAlias);
+\t\tif (anAliasItr != mImageMap.end())
+\t\t\treturn ((ImageRes*)anAliasItr->second.get())->mImage;
+\t}
+\treturn nullptr;
+}"""
+if rm_source.count(old_get) != 1:
+    raise SystemExit("Could not locate unique ResourceManager::GetImage body")
+rm_source = rm_source.replace(old_get, new_get, 1)
+old_throw = """SharedImageRef ResourceManager::GetImageThrow(const std::string &theId)
+{
+\tResMap::iterator anItr = mImageMap.find(theId);
+\tif (anItr != mImageMap.end())
+\t{
+\t\tImageRes *aRes = (ImageRes*)anItr->second.get();
+\t\tif ((MemoryImage*) aRes->mImage != nullptr)
+\t\t\treturn aRes->mImage;
+
+\t\tif (mAllowMissingProgramResources && aRes->mFromProgram)
+\t\t\treturn nullptr;
+\t}
+
+
+\tFail(std::format("Image resource not found: {}", theId));
+\tthrow ResourceManagerException(GetErrorText());
+}"""
+new_throw = """SharedImageRef ResourceManager::GetImageThrow(const std::string &theId)
+{
+\tResMap::iterator anItr = mImageMap.find(theId);
+\tif (anItr != mImageMap.end())
+\t{
+\t\tImageRes *aRes = (ImageRes*)anItr->second.get();
+\t\tif ((MemoryImage*) aRes->mImage != nullptr)
+\t\t\treturn aRes->mImage;
+
+\t\tif (mAllowMissingProgramResources && aRes->mFromProgram)
+\t\t\treturn nullptr;
+\t}
+
+\tconst std::string* anAlias = PvzMixedBagImageAlias(theId);
+\tif (anAlias != nullptr)
+\t{
+\t\tResMap::iterator anAliasItr = mImageMap.find(*anAlias);
+\t\tif (anAliasItr != mImageMap.end())
+\t\t{
+\t\t\tImageRes *anAliasRes = (ImageRes*)anAliasItr->second.get();
+\t\t\tif ((MemoryImage*) anAliasRes->mImage != nullptr)
+\t\t\t\treturn anAliasRes->mImage;
+\t\t}
+\t}
+
+\tFail(std::format("Image resource not found: {}", theId));
+\tthrow ResourceManagerException(GetErrorText());
+}"""
+if rm_source.count(old_throw) != 1:
+    raise SystemExit("Could not locate unique ResourceManager::GetImageThrow body")
+rm_source = rm_source.replace(old_throw, new_throw, 1)
+resource_manager.write_text(rm_source, encoding="utf-8")
+print("Installed 30 runtime image aliases backed by existing Mixed Bag resources.")
