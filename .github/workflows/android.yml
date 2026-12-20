@@ -60,10 +60,33 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Export PAK manifest for compatibility analysis
+        run: |
+          python3 tools/export_resource_manifest.py app/src/main/assets/main.pak \
+            --resources-cpp third_party/PvZ-Portable/src/Resources.cpp \
+            --output build-reports/mixedbag-resource-manifest.json
+
+      - name: Run source-to-PAK compatibility audit
+        id: resource_audit
+        run: |
+          python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak \
+            --resources-cpp third_party/PvZ-Portable/src/Resources.cpp
+
+      - name: Upload resource analysis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixedBag-resource-analysis
+          path: build-reports/mixedbag-resource-manifest.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run host-side resource tests
+        if: steps.resource_audit.outcome == 'success'
         run: bash tests/run_host_tests.sh app/src/main/assets/main.pak
 
       - name: Build debug APK
+        if: steps.resource_audit.outcome == 'success'
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload APK
