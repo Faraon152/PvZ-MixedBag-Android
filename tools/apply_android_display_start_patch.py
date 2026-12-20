@@ -62,6 +62,47 @@ s, count = re.subn(
 )
 if count != 1:
     raise SystemExit(f"TitleScreen button handler: expected 1 match, found {count}")
+title_mouse = title.read_text(encoding="utf-8")
+mouse_pattern = r"void\\s+TitleScreen::MouseDown\\s*\\([^)]*\\)\\s*\\{.*?\\n\\}"
+mouse_replacement = """void TitleScreen::MouseDown([[maybe_unused]] int x, [[maybe_unused]] int y, [[maybe_unused]] int theClickCount)
+{
+    // The framework's atomic completion flag is authoritative. Refresh the
+    // title-screen mirror on touch so a delayed Update() cannot leave Start disabled.
+    const bool loadingCompleted = mApp->mLoadingThreadCompleted.load();
+    if (!mLoadingThreadComplete && loadingCompleted)
+    {
+        mLoadingThreadComplete = true;
+        mStartButton->SetDisabled(false);
+        PvzpLogLn("Android input trace: loading completion synchronized on touch");
+    }
+
+    PvzpLogLn("Android input trace: MouseDown x={}, y={}, localComplete={}, threadComplete={}, buttonDisabled={}",
+        x, y, mLoadingThreadComplete, loadingCompleted, mStartButton->mDisabled);
+
+    if (mLoadingThreadComplete)
+    {
+        mApp->PlaySample(Sexy::SOUND_BUTTONCLICK);
+        mApp->LoadingCompleted();
+    }
+}
+"""
+title, count = re.subn(mouse_pattern, lambda _: mouse_replacement, title_mouse, count=1, flags=re.S)
+if count != 1:
+    raise SystemExit(f"TitleScreen MouseDown handler: expected 1 match, found {count}")
+title.write_text(title, encoding="utf-8")
+
+title = title.read_text(encoding="utf-8")
+pattern = r"(void\\s+TitleScreen::ButtonDepress\\s*\\(\\s*int\\s+theId\\s*\\)\\s*\\{\\s*)"
+title, count = re.subn(
+    pattern,
+    r'\\1\\tPvzpLogLn("Android input trace: ButtonDepress id={}, localComplete={}, threadComplete={}", theId, mLoadingThreadComplete, mApp->mLoadingThreadCompleted.load());\\n',
+    title,
+    count=1,
+)
+if count != 1:
+    raise SystemExit(f"TitleScreen button handler: expected 1 match, found {count}")
+title.write_text(title, encoding="utf-8")
+
 title.write_text(s, encoding="utf-8")
 
 lawn = Path("src/LawnApp.cpp")
