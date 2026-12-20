@@ -124,11 +124,70 @@ def image_candidates(path: str) -> list[str]:
     return candidates
 
 
-def audit(pak_path: Path) -> int:
+
+def source_resource_references(source_path: Path) -> dict[str, list[tuple[str, str]]]:
+    """Return Get*Throw IDs grouped by Extract*Resources function."""
+    source = source_path.read_text(encoding="utf-8")
+    pattern = re.compile(r"bool\\s+Sexy::(Extract\\w+Resources)\\s*\\([^)]*\\)\\s*\\{")
+    refs: dict[str, list[tuple[str, str]]] = {}
+    for match in pattern.finditer(source):
+        depth = 1
+        pos = match.end()
+        start = pos
+        while pos < len(source) and depth:
+            if source[pos] == "{":
+                depth += 1
+            elif source[pos] == "}":
+                depth -= 1
+            pos += 1
+        if depth:
+            raise ValueError(f"Unclosed function body: {match.group(1)}")
+        body = source[start:pos - 1]
+        refs[match.group(1)] = re.findall(
+            r'Get(Image|Font|Sound)Throw\\s*\\(\\s*"([^"]+)"\\s*\\)', body
+        )
+    return refs
+
+
+def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
+    """Compare every upstream Get*Throw ID with the IDs declared in the PAK manifest."""
+    manifest_ids: set[tuple[str, str]] = set()
+    for group in root.findall("Resources"):
+        prefix = ""
+        for node in group:
+            if node.tag == "SetDefaults":
+                prefix = node.attrib.get("idprefix", prefix)
+            elif node.tag in ("Image", "Font", "Sound") and node.attrib.get("id"):
+                manifest_ids.add((node.tag, prefix + node.attrib["id"]))
+
+    refs = source_resource_references(source_path)
+    total = sum(len(items) for items in refs.values())
+    missing_by_group: dict[str, list[tuple[str, str]]] = {}
+    for function, items in refs.items():
+        missing = [(kind, resource_id) for kind, resource_id in items
+                   if (kind, resource_id) not in manifest_ids]
+        if missing:
+            missing_by_group[function] = missing
+
+    print(f"Upstream source: {source_path}")
+    print(f"Get*Throw references: {total} across {len(refs)} extraction groups")
+    print(f"Missing typed resource IDs: {sum(map(len, missing_by_group.values()))}")
+    for function, missing in missing_by_group.items():
+        print(f"=== {function} ({len(missing)} missing) ===")
+        for kind, resource_id in missing:
+            print(f"  {kind}:{resource_id}")
+    if missing_by_group:
+        return False
+    print("Source ID audit: PASS (all Get*Throw IDs exist in PAK manifest)")
+    return True
+
+
+def audit(pak_path: Path, source_path: Path) -> int:
     files, manifest = parse_pak(pak_path)
     root = ET.fromstring(manifest)
     if root.tag != "ResourceManifest":
         raise ValueError(f"Unexpected manifest root: {root.tag}")
+    source_ids_ok = audit_source_ids(root, source_path)
 
     counts: Counter[str] = Counter()
     ids: set[tuple[str, str]] = set()
@@ -187,7 +246,7 @@ def audit(pak_path: Path) -> int:
     for item in missing[:50]:
         print("MISSING:", item)
 
-    if duplicates or missing:
+    if duplicates or missing or not source_ids_ok:
         return 1
     print("Resource path audit: PASS (all resources resolve using upstream lookup rules)")
     return 0
@@ -196,9 +255,12 @@ def audit(pak_path: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pak", type=Path, help="main.pak to inspect")
+    parser.add_argument("--resources-cpp", type=Path, default=Path("third_party/PvZ-Portable/src/Resources.cpp"), help="upstream Resources.cpp to compare against the PAK manifest")
     args = parser.parse_args()
     try:
-        return audit(args.pak)
+        if not args.resources_cpp.is_file():
+            raise ValueError(f"Upstream Resources.cpp not found: {args.resources_cpp}")
+        return audit(args.pak, args.resources_cpp)
     except (OSError, ValueError, ET.ParseError, struct.error) as exc:
         print(f"Resource audit failed: {exc}", file=sys.stderr)
         return 2
