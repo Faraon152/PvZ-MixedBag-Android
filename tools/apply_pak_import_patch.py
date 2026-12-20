@@ -350,6 +350,43 @@ lawn_source = re.sub(
     lambda match: match.group(1) + '\n\tPvzAndroidStartupFileLog("' + match.group(2) + '");',
     lawn_source,
 )
+
+# Record the actual resource-manager error inside the loading thread. The
+# generic stage markers above are emitted even when LoadGroup has failed.
+old_load_error = """\tif (mResourceManager->HadError() || !ExtractResourcesByName(mResourceManager.get(), theGroupName))
+\t{
+\t\tShowResourceError();
+\t\tmLoadingFailed = true;
+\t}"""
+new_load_error = """\tif (mResourceManager->HadError() || !ExtractResourcesByName(mResourceManager.get(), theGroupName))
+\t{
+\t\tconst std::string aMsg = std::string("PvZ LoadGroup FAILED: group=") + theGroupName +
+\t\t\t", hadError=" + (mResourceManager->HadError() ? "1" : "0") +
+\t\t\t", error=" + mResourceManager->GetErrorText();
+\t\tSDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", aMsg.c_str());
+\t\tPvzAndroidStartupFileLog(aMsg.c_str());
+\t\tShowResourceError();
+\t\tmLoadingFailed = true;
+\t}"""
+if lawn_source.count(old_load_error) != 1:
+    raise SystemExit("Could not locate unique LoadGroup error block")
+lawn_source = lawn_source.replace(old_load_error, new_load_error, 1)
+
+old_flags = "\tif (mLoadingFailed || mShutdown || mCloseRequest)\n\t\treturn;\n\tmDefaultFont = FONT_PICO129;"
+new_flags = """\tif (mLoadingFailed || mShutdown || mCloseRequest)
+\t{
+\t\tconst std::string aFlags = std::string("PvZ abort before MusicInit: mLoadingFailed=") +
+\t\t\t(mLoadingFailed ? "1" : "0") + ", mShutdown=" + (mShutdown ? "1" : "0") +
+\t\t\t", mCloseRequest=" + (mCloseRequest ? "1" : "0");
+\t\tSDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", aFlags.c_str());
+\t\tPvzAndroidStartupFileLog(aFlags.c_str());
+\t\treturn;
+\t}
+\tmDefaultFont = FONT_PICO129;"""
+if lawn_source.count(old_flags) != 1:
+    raise SystemExit("Could not locate unique post-font abort block")
+lawn_source = lawn_source.replace(old_flags, new_flags, 1)
+
 lawn.write_text(lawn_source, encoding="utf-8")
 print("Applied LawnApp startup and loading-thread stage diagnostics.")
 
