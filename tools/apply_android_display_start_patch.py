@@ -186,8 +186,10 @@ s = replace_once(
 )
 s = replace_once(
     s,
-    """	mWidgetManager->SetFocus(mGameSelector.get());""",
-    """	mWidgetManager->SetFocus(mGameSelector.get());
+    """	mWidgetManager->BringToBack(mGameSelector.get());
+	mWidgetManager->SetFocus(mGameSelector.get());""",
+    """	mWidgetManager->BringToBack(mGameSelector.get());
+	mWidgetManager->SetFocus(mGameSelector.get());
 	PvzAndroidStartupFileLog("ShowGameSelector exit: selector focused");""",
     "ShowGameSelector exit",
 )
