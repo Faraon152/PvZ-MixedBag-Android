@@ -150,11 +150,43 @@ def source_resource_references(source_path: Path) -> dict[str, list[tuple[str, s
     return refs
 
 
+IMAGE_RESOURCE_ALIASES: dict[str, str] = {
+    "IMAGE_ACHEESEMENTS_BACK_HIGHLIGHT": "IMAGE_ACHIEVEMENT_BACK_GLOW",
+    "IMAGE_ACHEESEMENTS_BEJEWELED": "IMAGE_ACHIEVEMENT_BEJEWELED",
+    "IMAGE_ACHEESEMENTS_BOOKWORM": "IMAGE_ACHIEVEMENT_BOOKWORM",
+    "IMAGE_ACHEESEMENTS_CHINA": "IMAGE_ACHIEVEMENT_TILE_CHINA",
+    "IMAGE_ACHEESEMENTS_CHUZZLE": "IMAGE_ACHIEVEMENT_CHUZZLE",
+    "IMAGE_ACHEESEMENTS_HOLE_TILE": "IMAGE_ACHIEVEMENT_TILE",
+    "IMAGE_ACHEESEMENTS_ICONS": "IMAGE_ACHIEVEMENTS_PORTRAITS",
+    "IMAGE_ACHEESEMENTS_MORE_BUTTON": "IMAGE_ACHIEVEMENT_MORE",
+    "IMAGE_ACHEESEMENTS_MORE_BUTTON_HIGHLIGHT": "IMAGE_ACHIEVEMENT_MORE_HIGHLIGHT",
+    "IMAGE_ACHEESEMENTS_MORE_ROCK": "IMAGE_ACHIEVEMENT_ROCK",
+    "IMAGE_ACHEESEMENTS_PEGGLE": "IMAGE_ACHIEVEMENT_PEGGLE",
+    "IMAGE_ACHEESEMENTS_PIPE": "IMAGE_ACHIEVEMENT_PIPE",
+    "IMAGE_ACHEESEMENTS_TOP_BUTTON": "IMAGE_ACHIEVEMENT_TOP",
+    "IMAGE_ACHEESEMENTS_TOP_BUTTON_HIGHLIGHT": "IMAGE_ACHIEVEMENT_TOP_HIGHLIGHT",
+    "IMAGE_ACHEESEMENTS_ZUMA": "IMAGE_ACHIEVEMENT_ZUMA",
+    "IMAGE_QUICKPLAY_BACK_BUTTON": "IMAGE_QUICKPLAY_LEFT_BUTTON",
+    "IMAGE_QUICKPLAY_BACK_BUTTON_HIGHLIGHT": "IMAGE_QUICKPLAY_BACK_HIGHLIGHT",
+    "IMAGE_QUICKPLAY_MINIGAMES_BUTTON": "IMAGE_QUICKPLAY_BUTTON",
+    "IMAGE_QUICKPLAY_MINIGAMES_BUTTON_HIGHLIGHT": "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT",
+    "IMAGE_QUICKPLAY_MINIGAMES_CLOUD": "IMAGE_CLOUD_FOREGROUND",
+    "IMAGE_QUICKPLAY_PUZZLES_BUTTON": "IMAGE_QUICKPLAY_BUTTON",
+    "IMAGE_QUICKPLAY_PUZZLES_BUTTON_HIGHLIGHT": "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT",
+    "IMAGE_QUICKPLAY_PUZZLES_CLOUD": "IMAGE_CLOUD_FOREGROUND",
+    "IMAGE_QUICKPLAY_SURVIVAL_BUTTON": "IMAGE_QUICKPLAY_BUTTON",
+    "IMAGE_QUICKPLAY_SURVIVAL_BUTTON_HIGHLIGHT": "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT",
+    "IMAGE_QUICKPLAY_SURVIVAL_CLOUD": "IMAGE_CLOUD_FOREGROUND",
+    "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_BG": "IMAGE_ACHIEVEMENT_SELECTOR_TILE",
+    "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL": "IMAGE_ACHIEVEMENT_BUTTON",
+    "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL_PRESS": "IMAGE_ACHIEVEMENT_HIGHLIGHT",
+    "IMAGE_SELECTORSCREEN_MOREWAYSTOPLAY_BG": "IMAGE_QUICKPLAY_BACKGROUND",
+}
+
+
 def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
-    # Mixed Bag has no Zombatar assets; Android disables this optional feature.
-    # Report its missing IDs, but do not let them block the build.
+    """Compare source IDs with manifest IDs, accounting for verified aliases."""
     non_blocking_groups = {"ExtractDelayLoad_ZombatarResources"}
-    """Compare every upstream Get*Throw ID with the IDs declared in the PAK manifest."""
     manifest_ids: set[tuple[str, str]] = set()
     for group in root.findall("Resources"):
         prefix = ""
@@ -167,15 +199,30 @@ def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
     refs = source_resource_references(source_path)
     total = sum(len(items) for items in refs.values())
     missing_by_group: dict[str, list[tuple[str, str]]] = {}
+    alias_count = 0
+    invalid_aliases: list[tuple[str, str]] = []
     for function, items in refs.items():
-        missing = [(kind, resource_id) for kind, resource_id in items
-                   if (kind, resource_id) not in manifest_ids]
+        missing = []
+        for kind, resource_id in items:
+            if (kind, resource_id) in manifest_ids:
+                continue
+            alias = IMAGE_RESOURCE_ALIASES.get(resource_id) if kind == "Image" else None
+            if alias is not None and ("Image", alias) in manifest_ids:
+                alias_count += 1
+                continue
+            if alias is not None:
+                invalid_aliases.append((resource_id, alias))
+            missing.append((kind, resource_id))
         if missing:
             missing_by_group[function] = missing
 
     print(f"Upstream source: {source_path}")
     print(f"Get*Throw references: {total} across {len(refs)} extraction groups")
-    print(f"Missing typed resource IDs: {sum(map(len, missing_by_group.values()))}")
+    print(f"Verified runtime image aliases: {alias_count}")
+    if invalid_aliases:
+        for source_id, target_id in invalid_aliases:
+            print(f"INVALID IMAGE ALIAS: {source_id} -> {target_id} (target missing from PAK manifest)")
+    print(f"Missing typed resource IDs after aliases: {sum(map(len, missing_by_group.values()))}")
     blocking_missing = {
         function: missing
         for function, missing in missing_by_group.items()
@@ -186,12 +233,12 @@ def audit_source_ids(root: ET.Element, source_path: Path) -> bool:
         print(f"=== {function} ({len(missing)} missing; {status}) ===")
         for kind, resource_id in missing:
             print(f"  {kind}:{resource_id}")
-    if blocking_missing:
+    if blocking_missing or invalid_aliases:
         return False
     if missing_by_group:
-        print("Source ID audit: PASS (all blocking Get*Throw IDs exist; unsupported groups excluded)")
+        print("Source ID audit: PASS (aliases verified; unsupported groups excluded)")
     else:
-        print("Source ID audit: PASS (all Get*Throw IDs exist in PAK manifest)")
+        print("Source ID audit: PASS (all Get*Throw IDs exist or have verified aliases)")
     return True
 
 
