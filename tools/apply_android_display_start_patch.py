@@ -532,8 +532,9 @@ func = insert_once(
 )
 
 # Keep GetTexture safe even if a future caller bypasses BltTransformed's clamp.
-func = insert_once(
-    func,
+s = s[:func_start] + func + s[func_end:]
+s = insert_once(
+    s,
     """{
 \tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
 \tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
@@ -558,7 +559,6 @@ func = insert_once(
 \tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
     "GLInterface GetTexture bounds guard",
 )
-s = s[:func_start] + func + s[func_end:]
 gl.write_text(s, encoding="utf-8")
 
 # The achievements sheet is supplied by the Mixed Bag pak and may not have
