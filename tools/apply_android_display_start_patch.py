@@ -61,6 +61,7 @@ s = title.read_text(encoding="utf-8")
 mouse_pattern = r"void\s+TitleScreen::MouseDown\s*\([^)]*\)\s*\{.*?\n\}"
 mouse_replacement = """void TitleScreen::MouseDown([[maybe_unused]] int x, [[maybe_unused]] int y, [[maybe_unused]] int theClickCount)
 {
+    PvzAndroidStartupFileLog("TitleScreen::MouseDown entered");
     // The framework's atomic flag is authoritative. Synchronize the title
     // screen's local flag on touch in case its Update() missed the transition.
     const bool loadingCompleted = mApp->mLoadingThreadCompleted.load();
@@ -68,16 +69,18 @@ mouse_replacement = """void TitleScreen::MouseDown([[maybe_unused]] int x, [[may
     {
         mLoadingThreadComplete = true;
         mStartButton->SetDisabled(false);
-        PvzpLogLn("Android input trace: loading completion synchronized on touch");
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: loading completion synchronized on touch");
     }
-
-    PvzpLogLn("Android input trace: MouseDown x={}, y={}, localComplete={}, threadComplete={}, buttonDisabled={}",
-        x, y, mLoadingThreadComplete, loadingCompleted, mStartButton->mDisabled);
 
     if (mLoadingThreadComplete)
     {
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: calling LoadingCompleted");
         mApp->PlaySample(Sexy::SOUND_BUTTONCLICK);
         mApp->LoadingCompleted();
+    }
+    else
+    {
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: ignored while loading");
     }
 }"""
 s, count = re.subn(mouse_pattern, lambda _: mouse_replacement, s, count=1, flags=re.S)
@@ -87,7 +90,7 @@ if count != 1:
 button_pattern = r"(void\s+TitleScreen::ButtonDepress\s*\(\s*int\s+theId\s*\)\s*\{\s*)"
 s, count = re.subn(
     button_pattern,
-    r'\1\tPvzpLogLn("Android input trace: ButtonDepress id={}, localComplete={}, threadComplete={}", theId, mLoadingThreadComplete, mApp->mLoadingThreadCompleted.load());\n',
+    r'\1\tPvzAndroidStartupFileLog("TitleScreen::ButtonDepress entered");\n',
     s,
     count=1,
 )
