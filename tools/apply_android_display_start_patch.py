@@ -274,3 +274,219 @@ s = replace_once(
 )
 base.write_text(s, encoding="utf-8")
 print("Added persistent Start transition, selector construction, first-frame, and resource error checkpoints.")
+
+
+# Fine-grained first-menu-frame diagnostics. Keep this patch idempotent because
+# evaluation builds may re-run it against an already patched worktree.
+def insert_once(source, old, new, label):
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one source match, found {count}")
+    return source.replace(old, new, 1)
+
+def add_before_function_close(source, signature, marker, addition, label):
+    if marker in source:
+        return source
+    start = source.find(signature)
+    if start < 0:
+        raise SystemExit(f"{label}: function signature not found")
+    brace = source.find("{", start)
+    depth = 0
+    in_string = False
+    escaped = False
+    in_char = False
+    line_comment = False
+    block_comment = False
+    i = brace
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\n": line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif in_string:
+            if escaped: escaped = False
+            elif ch == "\\": escaped = True
+            elif ch == '"': in_string = False
+        elif in_char:
+            if escaped: escaped = False
+            elif ch == "\\": escaped = True
+            elif ch == "'": in_char = False
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch == '"': in_string = True
+        elif ch == "'": in_char = True
+        elif ch == "{": depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[:i] + addition + source[i:]
+        i += 1
+    raise SystemExit(f"{label}: closing brace not found")
+
+selector = Path("src/Lawn/Widget/GameSelector.cpp")
+s = selector.read_text(encoding="utf-8")
+
+s = insert_once(
+    s,
+    """void GameSelector::Draw(Graphics* g)
+{""",
+    """void GameSelector::Draw(Graphics* g)
+{
+\tstatic unsigned int aAndroidDrawFrame = 0;
+\tconst bool aTraceAndroidDraw = aAndroidDrawFrame < 3;
+\tif (aTraceAndroidDraw)
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector::Draw enter frame ") + std::to_string(aAndroidDrawFrame + 1)).c_str());
+\t++aAndroidDrawFrame;""",
+    "GameSelector Draw entry",
+)
+s = insert_once(
+    s,
+    """\taSelectorReanim->DrawRenderGroup(g, 1);  // "SelectorScreen_BG" """.rstrip(),
+    """\taSelectorReanim->DrawRenderGroup(g, 1);  // "SelectorScreen_BG"
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after DrawRenderGroup group 1");""",
+    "GameSelector first render group",
+)
+s = insert_once(
+    s,
+    """\tfor (int i = 0; i < 6; i++)
+\t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
+\t aSelectorReanim""".replace("\t aSelectorReanim","\taSelectorReanim"),
+    """\tfor (int i = 0; i < 6; i++)
+\t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after cloud loop");
+\taSelectorReanim->DrawRenderGroup(g, RENDER_GROUP_NORMAL);
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after normal render group");""",
+    "GameSelector cloud loop and normal group",
+)
+s = add_before_function_close(
+    s, "void GameSelector::Draw(Graphics* g)", "GameSelector::Draw exit frame",
+    '\n\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw exit frame");\n',
+    "GameSelector Draw exit",
+)
+
+# DrawOverlay can return early when there is no player profile, so log that
+# branch explicitly as well as the normal function exit.
+s = insert_once(
+    s,
+    """void GameSelector::DrawOverlay(Graphics* g)
+{""",
+    """void GameSelector::DrawOverlay(Graphics* g)
+{
+\tstatic unsigned int aAndroidOverlayFrame = 0;
+\tconst bool aTraceAndroidOverlay = aAndroidOverlayFrame < 3;
+\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay enter");
+\t++aAndroidOverlayFrame;""",
+    "DrawOverlay entry",
+)
+s = insert_once(
+    s,
+    """\tif (mApp->mPlayerInfo == nullptr)
+\t\treturn;""",
+    """\tif (mApp->mPlayerInfo == nullptr)
+\t{
+\t\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay exit: no player info");
+\t\treturn;
+\t}""",
+    "DrawOverlay null-player exit",
+)
+s = add_before_function_close(
+    s, "void GameSelector::DrawOverlay(Graphics* g)", "GameSelector::DrawOverlay exit",
+    '\n\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay exit");\n',
+    "DrawOverlay exit",
+)
+
+s = insert_once(
+    s,
+    """void GameSelector::Update()
+{""",
+    """void GameSelector::Update()
+{
+\tstatic unsigned int aAndroidUpdateFrame = 0;
+\tconst bool aTraceAndroidUpdate = aAndroidUpdateFrame < 3 || (aAndroidUpdateFrame % 60 == 0);
+\tif (aTraceAndroidUpdate)
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector::Update enter frame ") + std::to_string(aAndroidUpdateFrame + 1)).c_str());
+\t++aAndroidUpdateFrame;""",
+    "GameSelector Update entry",
+)
+s = add_before_function_close(
+    s, "void GameSelector::Update()", "GameSelector::Update exit",
+    '\n\tif (aTraceAndroidUpdate) PvzAndroidStartupFileLog("GameSelector::Update exit");\n',
+    "GameSelector Update exit",
+)
+s = insert_once(
+    s,
+    """void GameSelector::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
+{""",
+    """void GameSelector::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
+{
+\tPvzAndroidStartupFileLog("GameSelector::MouseDown entered");""",
+    "GameSelector MouseDown",
+)
+s = insert_once(
+    s,
+    """void GameSelector::ButtonDepress(int theId)
+{""",
+    """void GameSelector::ButtonDepress(int theId)
+{
+\tPvzAndroidStartupFileLog((std::string("GameSelector::ButtonDepress id ") + std::to_string(theId)).c_str());""",
+    "GameSelector ButtonDepress",
+)
+selector.write_text(s, encoding="utf-8")
+
+achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
+s = achievements.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """void AchievementsWidget::Draw(Graphics* g) {""",
+    """void AchievementsWidget::Draw(Graphics* g) {
+\tstatic unsigned int aAndroidAchievementsDrawCount = 0;
+\tconst bool aTraceAndroidAchievements = aAndroidAchievementsDrawCount < 3;
+\tif (aTraceAndroidAchievements) PvzAndroidStartupFileLog("AchievementsWidget::Draw enter");
+\t++aAndroidAchievementsDrawCount;""",
+    "AchievementsWidget Draw entry",
+)
+s = add_before_function_close(
+    s, "void AchievementsWidget::Draw(Graphics* g)", "AchievementsWidget::Draw exit",
+    '\n\tif (aTraceAndroidAchievements) PvzAndroidStartupFileLog("AchievementsWidget::Draw exit");\n',
+    "AchievementsWidget Draw exit",
+)
+achievements.write_text(s, encoding="utf-8")
+
+reanim = Path("src/PvzpLib/Reanimator.cpp")
+s = reanim.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """\t\twhile (aImageFrame >= aImage->mNumCols)
+\t\t{
+\t\t\taImageFrame -= aImage->mNumCols;
+\t\t}""",
+    """\t\tif (aImage->mNumCols <= 0)
+\t\t{
+\t\t\tconst char* aTrackName = (mDefinition != nullptr && theTrackIndex >= 0 && theTrackIndex < mDefinition->mTracks.count)
+\t\t\t\t? mDefinition->mTracks.tracks[theTrackIndex].mName : "<unknown>";
+\t\t\tPvzAndroidStartupFileLog(
+\t\t\t\t(std::string("Reanimation::DrawTrack invalid image columns: track=") + aTrackName +
+\t\t\t\t", frame=" + std::to_string(aImageFrame) +
+\t\t\t\t", cols=" + std::to_string(aImage->mNumCols) +
+\t\t\t\t", width=" + std::to_string(aImage->mWidth) +
+\t\t\t\t", height=" + std::to_string(aImage->mHeight)).c_str());
+\t\t\treturn false;
+\t\t}
+\t\twhile (aImageFrame >= aImage->mNumCols)
+\t\t{
+\t\t\taImageFrame -= aImage->mNumCols;
+\t\t}""",
+    "Reanimator invalid image columns guard",
+)
+reanim.write_text(s, encoding="utf-8")
+print("Added first-menu-frame, overlay, achievements, update, input, and invalid-image-column diagnostics.")
