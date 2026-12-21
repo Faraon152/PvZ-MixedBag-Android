@@ -490,3 +490,101 @@ s = insert_once(
 )
 reanim.write_text(s, encoding="utf-8")
 print("Added first-menu-frame, overlay, achievements, update, input, and invalid-image-column diagnostics.")
+
+
+# Guard texture blits against source rectangles outside the actual texture.
+# This is intentionally applied in the shared renderer so malformed sprite
+# sheets cannot trap the render thread in a zero/negative-progress loop.
+gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp")
+s = gl.read_text(encoding="utf-8")
+
+s = insert_once(
+    s,
+    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+\tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
+    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+\tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
+\t\tmTexVecWidth <= 0 || mTexVecHeight <= 0) return;
+\tsrcLeft = std::max(0, srcLeft);
+\tsrcTop = std::max(0, srcTop);
+\tsrcRight = std::min(mWidth, srcRight);
+\tsrcBottom = std::min(mHeight, srcBottom);
+\tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
+    "GLInterface source rectangle clamp",
+)
+
+s = insert_once(
+    s,
+    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+
+\t\t\tfloat x = dstX, y = dstY;""",
+    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+\t\t\tif (w <= 0 || h <= 0) return;
+
+\t\t\tfloat x = dstX, y = dstY;""",
+    "GLInterface texture progress guard",
+)
+
+# Keep GetTexture safe even if a future caller bypasses BltTransformed's clamp.
+s = insert_once(
+    s,
+    """{
+\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
+\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
+    """{
+\tstatic GLuint sInvalidTexture = 0;
+\tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
+\t\tmTexVecWidth <= 0 || mTexVecHeight <= 0 || x < 0 || y < 0 || x >= mWidth || y >= mHeight)
+\t{
+\t\twidth = height = 0;
+\t\tu1 = v1 = u2 = v2 = 0.0f;
+\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
+\t\treturn sInvalidTexture;
+\t}
+\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
+\tif (tx < 0 || ty < 0 || tx >= mTexVecWidth || ty >= mTexVecHeight)
+\t{
+\t\twidth = height = 0;
+\t\tu1 = v1 = u2 = v2 = 0.0f;
+\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
+\t\treturn sInvalidTexture;
+\t}
+\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
+    "GLInterface GetTexture bounds guard",
+)
+gl.write_text(s, encoding="utf-8")
+
+# The achievements sheet is supplied by the Mixed Bag pak and may not have
+# the original 7x3 layout. Log its actual dimensions once and skip invalid cells.
+achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
+s = achievements.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """\t\tRect aSrcRect(70 * (i % 7), 70 * (i / 7), 70, 70);
+\t\tRect aDestRect(aImageXPos, aImageYPos, 56, 56);""",
+    """\t\tstatic bool aLoggedAchievementSheet = false;
+\t\tif (!aLoggedAchievementSheet)
+\t\t{
+\t\t\taLoggedAchievementSheet = true;
+\t\t\tPvzAndroidStartupFileLog(
+\t\t\t\t(std::string("AchievementsWidget icon sheet: width=") + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mWidth) +
+\t\t\t\t", height=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mHeight) +
+\t\t\t\t", cols=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mNumCols) +
+\t\t\t\t", rows=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mNumRows)).c_str());
+\t\t}
+\t\tRect aSrcRect(70 * (i % 7), 70 * (i / 7), 70, 70);
+\t\tRect aDestRect(aImageXPos, aImageYPos, 56, 56);""",
+    "Achievements icon sheet dimensions",
+)
+s = insert_once(
+    s,
+    """\t\tg->DrawImage(IMAGE_ACHEESEMENTS_ICONS, aDestRect, aSrcRect);
+\t\tg->SetColorizeImages(false);""",
+    """\t\tif (aSrcRect.mX >= 0 && aSrcRect.mY >= 0 &&
+\t\t\taSrcRect.mX + aSrcRect.mWidth <= IMAGE_ACHEESEMENTS_ICONS->mWidth &&
+\t\t\taSrcRect.mY + aSrcRect.mHeight <= IMAGE_ACHEESEMENTS_ICONS->mHeight)
+\t\t\tg->DrawImage(IMAGE_ACHEESEMENTS_ICONS, aDestRect, aSrcRect);
+\t\tg->SetColorizeImages(false);""",
+    "Achievements icon source bounds",
+)
+achievements.write_text(s, encoding="utf-8")
