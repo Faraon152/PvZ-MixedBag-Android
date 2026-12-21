@@ -492,14 +492,20 @@ reanim.write_text(s, encoding="utf-8")
 print("Added first-menu-frame, overlay, achievements, update, input, and invalid-image-column diagnostics.")
 
 
-# Guard texture blits against source rectangles outside the actual texture.
-# This is intentionally applied in the shared renderer so malformed sprite
-# sheets cannot trap the render thread in a zero/negative-progress loop.
+# Guard transformed texture blits against source rectangles outside the actual texture.
+# Restrict the edits to BltTransformed: the same snippets also occur in Blt().
 gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp")
 s = gl.read_text(encoding="utf-8")
+func_start = s.find("void TextureData::BltTransformed(")
+if func_start < 0:
+    raise SystemExit("GLInterface BltTransformed function not found")
+func_end = s.find("\nvoid ", func_start + 1)
+if func_end < 0:
+    func_end = len(s)
+func = s[func_start:func_end]
 
-s = insert_once(
-    s,
+func = insert_once(
+    func,
     """\tint srcBottom = srcTop  + theSrcRect.mHeight;
 \tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
     """\tint srcBottom = srcTop  + theSrcRect.mHeight;
@@ -513,8 +519,8 @@ s = insert_once(
     "GLInterface source rectangle clamp",
 )
 
-s = insert_once(
-    s,
+func = insert_once(
+    func,
     """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
 
 \t\t\tfloat x = dstX, y = dstY;""",
@@ -526,8 +532,8 @@ s = insert_once(
 )
 
 # Keep GetTexture safe even if a future caller bypasses BltTransformed's clamp.
-s = insert_once(
-    s,
+func = insert_once(
+    func,
     """{
 \tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
 \tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
@@ -552,6 +558,7 @@ s = insert_once(
 \tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
     "GLInterface GetTexture bounds guard",
 )
+s = s[:func_start] + func + s[func_end:]
 gl.write_text(s, encoding="utf-8")
 
 # The achievements sheet is supplied by the Mixed Bag pak and may not have
