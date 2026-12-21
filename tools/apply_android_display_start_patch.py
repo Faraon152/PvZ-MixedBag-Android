@@ -360,7 +360,7 @@ s = insert_once(
     s,
     """\tfor (int i = 0; i < 6; i++)
 \t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
-\t aSelectorReanim""".replace("\t aSelectorReanim","\taSelectorReanim"),
+\taSelectorReanim->DrawRenderGroup(g, RENDER_GROUP_NORMAL);""",
     """\tfor (int i = 0; i < 6; i++)
 \t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
 \tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after cloud loop");
