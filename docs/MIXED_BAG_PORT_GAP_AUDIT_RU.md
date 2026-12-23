@@ -127,3 +127,34 @@ GOTY-патч уже применён и проверен. Первичная и
 - Код Mixed Bag подтверждён в пропатченном EXE по строкам и RTTI.
 - Перенос этого кода в Android-движок ещё не выполнен.
 - Полноценный порт нельзя объявлять готовым, пока игровые изменения не перенесены и не пройдены тесты на Android.
+
+
+## Архитектурная перепроверка 23.12.2026: найден более прямой Android-путь
+
+Проверен upstream `wszqkzqk/PvZ-Portable` на зафиксированном submodule commit
+`e8c1431375c41d269badfdbfa0aee2d4f97a77ec` и его текущий `main`
+`4b5f29c9e6b5897b53736c257638ba674776ff44`.
+
+Подтверждено по исходникам upstream:
+
+- PvZ-Portable уже является полноценной C++20 clean-room реализацией классического GOTY, а не только ресурсной оболочкой.
+- В корневом CMakeLists есть Android-ветка: `add_library(pvz-portable SHARED ...)`, SDL3, SDL3_mixer, OpenGL ES/EGL, Android log.
+- В upstream есть Android Gradle-проект, CMake toolchain/vcpkg конфигурация и Android Activity.
+- README upstream описывает установку игровых данных через Android SAF и путь `Android/data/io.github.wszqkzqk.pvzportable/files/`.
+- В текущем upstream README прямо заявлена поддержка Android ARM64. Это всё ещё классический GOTY gameplay, а не Mixed Bag.
+
+Сравнение зафиксированного submodule commit с upstream main показывает 11 новых upstream-коммитов и существенные изменения в GL backend, `SexyAppBase`, `GLImage`, `ResourceManager`, `Reanimator`, звуке и Android build integration. Это потенциально полезные исправления, но автоматическое обновление submodule без проверки несовместимостей не выполнялось.
+
+### Исправленный технический вывод
+
+Предыдущая Android NativeActivity/OpenGL demo-оболочка в `app/src/main/cpp/native-lib.cpp` дублирует уже существующий upstream Android host и не запускает `LawnApp`, `Board`, `Plant`, `Zombie` или игровой цикл. Продолжать наращивать эту оболочку как отдельный движок нерационально.
+
+Рекомендуемая основа дальнейшей работы:
+1. Перевести Android build на upstream SDL3/NDK/CMake Android application path, сохранив существующий GitHub Actions CI.
+2. Сначала получить воспроизводимую сборку чистого PvZ-Portable с Mixed Bag PAK и проверить корректную интерпретацию XML, изображений, reanimation и звука.
+3. Отдельно восстановить Mixed Bag gameplay changes. GOTY XDelta — бинарный патч, не исходный код. Наличие строк/RTTI в patched EXE не раскрывает реализацию функций и не является доказательством готовности к переносу.
+4. Переносить только независимо подтверждённые правила/подсистемы Mixed Bag в чистую игровую реализацию; каждую подсистему сопровождать тестами.
+
+### Важное ограничение
+
+Не следует объявлять текущий upstream PvZ-Portable полноценным Mixed Bag. Он даёт гораздо более подходящий Android-движок и классический GOTY gameplay, но игровые режимы, правила, предметы и системы Mixed Bag всё ещё требуют отдельной реализации и проверки.
