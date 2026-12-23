@@ -498,8 +498,9 @@ reanim.write_text(s, encoding="utf-8")
 print("Added first-menu-frame, overlay, achievements, update, input, and invalid-image-column diagnostics.")
 
 
-# Guard transformed texture blits against source rectangles outside the actual texture.
-# Restrict the edits to BltTransformed: the same snippets also occur in Blt().
+# Guard transformed texture blits against invalid source rectangles.
+# Current upstream already clamps with ClampSrcRectToImage; older revisions
+# used explicit srcLeft/srcRight arithmetic.
 gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp")
 s = gl.read_text(encoding="utf-8")
 func_start = s.find("void TextureData::BltTransformed(")
@@ -510,11 +511,12 @@ if func_end < 0:
     func_end = len(s)
 func = s[func_start:func_end]
 
-func = insert_once(
-    func,
-    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+if "ClampSrcRectToImage(" not in func:
+    func = insert_once(
+        func,
+        """\tint srcBottom = srcTop  + theSrcRect.mHeight;
 \tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
-    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+        """\tint srcBottom = srcTop  + theSrcRect.mHeight;
 \tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
 \t\tmTexVecWidth <= 0 || mTexVecHeight <= 0) return;
 \tsrcLeft = std::max(0, srcLeft);
@@ -522,49 +524,28 @@ func = insert_once(
 \tsrcRight = std::min(mWidth, srcRight);
 \tsrcBottom = std::min(mHeight, srcBottom);
 \tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
-    "GLInterface source rectangle clamp",
-)
+        "GLInterface source rectangle clamp",
+    )
+else:
+    print("Skipped GLInterface source clamp; upstream already uses ClampSrcRectToImage.")
 
-func = insert_once(
-    func,
-    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
-
-\t\t\tfloat x = dstX, y = dstY;""",
-    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+# Ensure the texture-piece loop cannot stall on an empty piece.
+if "TextureDataPiece& piece = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);" in func:
+    func = insert_once(
+        func,
+        """\t\t\tTextureDataPiece& piece = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+\t\t\tPackUvBounds(uvb, packedUvBounds);""",
+        """\t\t\tTextureDataPiece& piece = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
 \t\t\tif (w <= 0 || h <= 0) return;
+\t\t\tPackUvBounds(uvb, packedUvBounds);""",
+        "GLInterface texture progress guard",
+    )
+elif "if (w <= 0 || h <= 0) return;" not in func:
+    print("Skipped texture-piece progress guard; upstream loop differs.")
 
-\t\t\tfloat x = dstX, y = dstY;""",
-    "GLInterface texture progress guard",
-)
-
-# Keep GetTexture safe even if a future caller bypasses BltTransformed's clamp.
 s = s[:func_start] + func + s[func_end:]
-s = insert_once(
-    s,
-    """{
-\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
-\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
-    """{
-\tstatic GLuint sInvalidTexture = 0;
-\tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
-\t\tmTexVecWidth <= 0 || mTexVecHeight <= 0 || x < 0 || y < 0 || x >= mWidth || y >= mHeight)
-\t{
-\t\twidth = height = 0;
-\t\tu1 = v1 = u2 = v2 = 0.0f;
-\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
-\t\treturn sInvalidTexture;
-\t}
-\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
-\tif (tx < 0 || ty < 0 || tx >= mTexVecWidth || ty >= mTexVecHeight)
-\t{
-\t\twidth = height = 0;
-\t\tu1 = v1 = u2 = v2 = 0.0f;
-\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
-\t\treturn sInvalidTexture;
-\t}
-\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
-    "GLInterface GetTexture bounds guard",
-)
+# Do not patch GetTexture's return path here: it returns TextureDataPiece&,
+# so a GLuint sentinel would be an invalid type and is unsafe.
 gl.write_text(s, encoding="utf-8")
 
 # The achievements sheet is supplied by the Mixed Bag pak and may not have
