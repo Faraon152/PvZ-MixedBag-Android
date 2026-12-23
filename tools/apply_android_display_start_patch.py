@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""Keep Android system bars visible and make title-screen loading/input robust."""
+from pathlib import Path
+import re
+
+manifest = Path("android/app/src/main/AndroidManifest.xml")
+s = manifest.read_text(encoding="utf-8")
+old = 'android:theme="@android:style/Theme.NoTitleBar.Fullscreen"'
+new = 'android:theme="@android:style/Theme.Material.NoActionBar"'
+if old in s:
+    if s.count(old) != 1:
+        raise SystemExit(f"Fullscreen manifest theme: expected 1 match, found {s.count(old)}")
+    s = s.replace(old, new, 1)
+elif new not in s:
+    raise SystemExit("Android manifest theme is neither the expected fullscreen nor patched theme")
+manifest.write_text(s, encoding="utf-8")
+
+activity = Path("android/app/src/main/java/io/github/wszqkzqk/pvzportable/PvZPortableActivity.java")
+s = activity.read_text(encoding="utf-8")
+old_method = """    private void hideSystemUI() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Window window = getWindow();
+            window.setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                controller.setSystemBarsBehavior(
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }"""
+new_method = """    private void hideSystemUI() {
+        // Keep Android status and navigation bars visible; retain landscape mode.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Window window = getWindow();
+            window.setDecorFitsSystemWindows(true);
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                controller.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }"""
+if old_method in s:
+    s = s.replace(old_method, new_method, 1)
+elif new_method not in s:
+    raise SystemExit("Android system UI method is neither original nor patched")
+activity.write_text(s, encoding="utf-8")
+
+title = Path("src/Lawn/Widget/TitleScreen.cpp")
+s = title.read_text(encoding="utf-8")
+mouse_pattern = r"void\s+TitleScreen::MouseDown\s*\([^)]*\)\s*\{.*?\n\}"
+mouse_replacement = """void TitleScreen::MouseDown([[maybe_unused]] int x, [[maybe_unused]] int y, [[maybe_unused]] int theClickCount)
+{
+    PvzAndroidStartupFileLog("TitleScreen::MouseDown entered");
+    // The framework's atomic flag is authoritative. Synchronize the title
+    // screen's local flag on touch in case its Update() missed the transition.
+    const bool loadingCompleted = mApp->mLoadingThreadCompleted.load();
+    if (!mLoadingThreadComplete && loadingCompleted)
+    {
+        mLoadingThreadComplete = true;
+        mStartButton->SetDisabled(false);
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: loading completion synchronized on touch");
+    }
+
+    if (mLoadingThreadComplete)
+    {
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: calling LoadingCompleted");
+        mApp->PlaySample(Sexy::SOUND_BUTTONCLICK);
+        mApp->LoadingCompleted();
+    }
+    else
+    {
+        PvzAndroidStartupFileLog("TitleScreen::MouseDown: ignored while loading");
+    }
+}"""
+s, count = re.subn(mouse_pattern, lambda _: mouse_replacement, s, count=1, flags=re.S)
+if count != 1:
+    raise SystemExit(f"TitleScreen MouseDown handler: expected 1 match, found {count}")
+
+button_pattern = r"(void\s+TitleScreen::ButtonDepress\s*\(\s*int\s+theId\s*\)\s*\{\s*)"
+s, count = re.subn(
+    button_pattern,
+    r'\1\tPvzAndroidStartupFileLog("TitleScreen::ButtonDepress entered");\n',
+    s,
+    count=1,
+)
+if count != 1:
+    raise SystemExit(f"TitleScreen ButtonDepress handler: expected 1 match, found {count}")
+
+title.write_text(s, encoding="utf-8")
+
+# Android may deliver a valid touch sequence while the native window focus
+# flag is transiently false (system bars / activity insets). The button's
+# visual pressed state already confirms the pointer is over it; do not discard
+# the release solely because WidgetManager::mHasFocus is false on Android.
+button = Path("src/SexyAppFramework/widget/ButtonWidget.cpp")
+s = button.read_text(encoding="utf-8")
+old = """\tif (mIsOver && mWidgetManager->mHasFocus)
+\t\tmButtonListener->ButtonDepress(mId);"""
+new = """#if defined(__ANDROID__) && !defined(__TERMUX__)
+\t// Android touch input is authoritative here. Window focus can briefly be
+\t// false while system bars/insets are being handled, even though the button
+\t// received the down event and is still under the pointer on release.
+\tif (mIsOver)
+\t\tmButtonListener->ButtonDepress(mId);
+#else
+\tif (mIsOver && mWidgetManager->mHasFocus)
+\t\tmButtonListener->ButtonDepress(mId);
+#endif"""
+if old in s:
+    if s.count(old) != 1:
+        raise SystemExit(f"ButtonWidget MouseUp condition: expected 1 match, found {s.count(old)}")
+    s = s.replace(old, new, 1)
+elif new not in s:
+    raise SystemExit("ButtonWidget MouseUp condition is neither original nor patched")
+button.write_text(s, encoding="utf-8")
+
+lawn = Path("src/LawnApp.cpp")
+s = lawn.read_text(encoding="utf-8")
+pattern = r"(void\s+LawnApp::LoadingCompleted\s*\(\s*\)\s*\{)"
+s, count = re.subn(
+    pattern,
+    r'\1\n\tPvzpLogLn("Android input trace: LawnApp::LoadingCompleted entered");',
+    s,
+    count=1,
+)
+if count != 1:
+    raise SystemExit(f"LoadingCompleted entry: expected 1 match, found {count}")
+pattern = r"(void\s+LawnApp::LoadingCompleted\s*\(\s*\)\s*\{.*?\n\tShowGameSelector\(\);)"
+s, count = re.subn(
+    pattern,
+    r'\1\n\tPvzpLogLn("Android input trace: GameSelector creation returned");',
+    s,
+    count=1,
+    flags=re.S,
+)
+if count != 1:
+    raise SystemExit(f"LoadingCompleted ShowGameSelector: expected 1 match, found {count}")
+lawn.write_text(s, encoding="utf-8")
+print("Android system bars are visible; title loading state is synchronized and input is traced.")
+
+
+# Persistent Start-transition checkpoints. The logger is exported by the
+# preceding apply_pak_import_patch.py step and writes to pvz-startup.log.
+def replace_once(source, old, new, label):
+    count = source.count(old)
+    if count == 0 and new in source:
+        return source
+    if count != 1:
+        raise SystemExit(f"{label}: expected one source match, found {count}")
+    return source.replace(old, new, 1)
+
+lawn = Path("src/LawnApp.cpp")
+s = lawn.read_text(encoding="utf-8")
+s = replace_once(
+    s,
+    """void LawnApp::LoadingCompleted()
+{""",
+    """void LawnApp::LoadingCompleted()
+{
+	PvzAndroidStartupFileLog("LoadingCompleted entered");""",
+    "LoadingCompleted entry",
+)
+s = replace_once(
+    s,
+    """	mResourceManager->DeleteImage("IMAGE_TITLESCREEN");""",
+    """	mResourceManager->DeleteImage("IMAGE_TITLESCREEN");
+	PvzAndroidStartupFileLog("LoadingCompleted: IMAGE_TITLESCREEN deleted");""",
+    "title image deletion",
+)
+s = replace_once(
+    s,
+    """void LawnApp::ShowGameSelector()
+{""",
+    """void LawnApp::ShowGameSelector()
+{
+	PvzAndroidStartupFileLog("ShowGameSelector entered");""",
+    "ShowGameSelector entry",
+)
+s = replace_once(
+    s,
+    """	mWidgetManager->BringToBack(mGameSelector.get());
+	mWidgetManager->SetFocus(mGameSelector.get());""",
+    """	mWidgetManager->BringToBack(mGameSelector.get());
+	mWidgetManager->SetFocus(mGameSelector.get());
+	PvzAndroidStartupFileLog("ShowGameSelector exit: selector focused");""",
+    "ShowGameSelector exit",
+)
+lawn.write_text(s, encoding="utf-8")
+
+selector = Path("src/Lawn/Widget/GameSelector.cpp")
+s = selector.read_text(encoding="utf-8")
+s = replace_once(
+    s,
+    """	for (std::string& resource : mLoadedResourceNames)
+		PvzpLoadResources(resource.c_str());""",
+    """	for (std::string& resource : mLoadedResourceNames)
+	{
+		PvzAndroidStartupFileLog((std::string("GameSelector: before PvzpLoadResources: ") + resource).c_str());
+		PvzpLoadResources(resource.c_str());
+		PvzAndroidStartupFileLog((std::string("GameSelector: after PvzpLoadResources: ") + resource).c_str());
+	}""",
+    "GameSelector delayed resource load",
+)
+s = replace_once(
+    s,
+    """	Reanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);""",
+    """	Reanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);
+	PvzAndroidStartupFileLog("GameSelector: selector AddReanimation returned");""",
+    "selector AddReanimation",
+)
+s = replace_once(
+    s,
+    """	SyncProfile(false);""",
+    """	SyncProfile(false);
+	PvzAndroidStartupFileLog("GameSelector: SyncProfile(false) returned");""",
+    "SyncProfile",
+)
+s = replace_once(
+    s,
+    """	mAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);""",
+    """	mAchievementsWidget = std::make_unique<AchievementsWidget>(this->mApp);
+	PvzAndroidStartupFileLog("GameSelector: AchievementsWidget constructed");""",
+    "AchievementsWidget",
+)
+s = replace_once(
+    s,
+    """void GameSelector::Draw(Graphics* g)
+{""",
+    """void GameSelector::Draw(Graphics* g)
+{
+	static bool aLoggedFirstFrame = false;
+	if (!aLoggedFirstFrame)
+	{
+		PvzAndroidStartupFileLog("GameSelector::Draw first frame");
+		aLoggedFirstFrame = true;
+	}""",
+    "GameSelector first draw",
+)
+selector.write_text(s, encoding="utf-8")
+
+# Capture the actual fatal/resource error before SDL displays a modal dialog.
+base = Path("src/SexyAppFramework/SexyAppBase.cpp")
+s = base.read_text(encoding="utf-8")
+s = replace_once(
+    s,
+    """		if (std::this_thread::get_id() == mPrimaryThreadId)
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);""",
+    """		if (std::this_thread::get_id() == mPrimaryThreadId)
+		{
+			const char* aLogPath = SDL_GetAndroidExternalStoragePath();
+			if (aLogPath != nullptr) std::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "Popup: " << theString << std::endl;
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FATAL ERROR", theString.c_str(), nullptr);
+		}""",
+    "Popup error text",
+)
+s = replace_once(
+    s,
+    """	Popup(aMessage);""",
+    """	if (const char* aLogPath = SDL_GetAndroidExternalStoragePath(); aLogPath != nullptr)
+		std::ofstream(std::string(aLogPath) + "/pvz-startup.log", std::ios::app) << "ShowResourceError: " << aError << std::endl;
+	Popup(aMessage);""",
+    "ShowResourceError text",
+)
+base.write_text(s, encoding="utf-8")
+print("Added persistent Start transition, selector construction, first-frame, and resource error checkpoints.")
+
+
+# Fine-grained first-menu-frame diagnostics. Keep this patch idempotent because
+# evaluation builds may re-run it against an already patched worktree.
+def insert_once(source, old, new, label):
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one source match, found {count}")
+    return source.replace(old, new, 1)
+
+def add_before_function_close(source, signature, marker, addition, label):
+    if marker in source:
+        return source
+    start = source.find(signature)
+    if start < 0:
+        raise SystemExit(f"{label}: function signature not found")
+    brace = source.find("{", start)
+    depth = 0
+    in_string = False
+    escaped = False
+    in_char = False
+    line_comment = False
+    block_comment = False
+    i = brace
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\n": line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif in_string:
+            if escaped: escaped = False
+            elif ch == "\\": escaped = True
+            elif ch == '"': in_string = False
+        elif in_char:
+            if escaped: escaped = False
+            elif ch == "\\": escaped = True
+            elif ch == "'": in_char = False
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch == '"': in_string = True
+        elif ch == "'": in_char = True
+        elif ch == "{": depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return source[:i] + addition + source[i:]
+        i += 1
+    raise SystemExit(f"{label}: closing brace not found")
+
+selector = Path("src/Lawn/Widget/GameSelector.cpp")
+s = selector.read_text(encoding="utf-8")
+
+s = insert_once(
+    s,
+    """void GameSelector::Draw(Graphics* g)
+{""",
+    """void GameSelector::Draw(Graphics* g)
+{
+\tstatic unsigned int aAndroidDrawFrame = 0;
+\tconst bool aTraceAndroidDraw = aAndroidDrawFrame < 3;
+\tif (aTraceAndroidDraw)
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector::Draw enter frame ") + std::to_string(aAndroidDrawFrame + 1)).c_str());
+\t++aAndroidDrawFrame;""",
+    "GameSelector Draw entry",
+)
+s = insert_once(
+    s,
+    """\taSelectorReanim->DrawRenderGroup(g, 1);  // "SelectorScreen_BG" """.rstrip(),
+    """\taSelectorReanim->DrawRenderGroup(g, 1);  // "SelectorScreen_BG"
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after DrawRenderGroup group 1");""",
+    "GameSelector first render group",
+)
+s = insert_once(
+    s,
+    """\tfor (int i = 0; i < 6; i++)
+\t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
+\taSelectorReanim->DrawRenderGroup(g, RENDER_GROUP_NORMAL);""",
+    """\tfor (int i = 0; i < 6; i++)
+\t\tmApp->ReanimationGet(mCloudReanimID[i])->Draw(g);
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after cloud loop");
+\taSelectorReanim->DrawRenderGroup(g, RENDER_GROUP_NORMAL);
+\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw after normal render group");""",
+    "GameSelector cloud loop and normal group",
+)
+s = add_before_function_close(
+    s, "void GameSelector::Draw(Graphics* g)", "GameSelector::Draw exit frame",
+    '\n\tif (aTraceAndroidDraw) PvzAndroidStartupFileLog("GameSelector::Draw exit frame");\n',
+    "GameSelector Draw exit",
+)
+
+# DrawOverlay can return early when there is no player profile, so log that
+# branch explicitly as well as the normal function exit.
+s = insert_once(
+    s,
+    """void GameSelector::DrawOverlay(Graphics* g)
+{""",
+    """void GameSelector::DrawOverlay(Graphics* g)
+{
+\tstatic unsigned int aAndroidOverlayFrame = 0;
+\tconst bool aTraceAndroidOverlay = aAndroidOverlayFrame < 3;
+\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay enter");
+\t++aAndroidOverlayFrame;""",
+    "DrawOverlay entry",
+)
+s = insert_once(
+    s,
+    """\tif (mApp->mPlayerInfo == nullptr)
+\t\treturn;""",
+    """\tif (mApp->mPlayerInfo == nullptr)
+\t{
+\t\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay exit: no player info");
+\t\treturn;
+\t}""",
+    "DrawOverlay null-player exit",
+)
+s = add_before_function_close(
+    s, "void GameSelector::DrawOverlay(Graphics* g)", "GameSelector::DrawOverlay exit",
+    '\n\tif (aTraceAndroidOverlay) PvzAndroidStartupFileLog("GameSelector::DrawOverlay exit");\n',
+    "DrawOverlay exit",
+)
+
+s = insert_once(
+    s,
+    """void GameSelector::Update()
+{""",
+    """void GameSelector::Update()
+{
+\tstatic unsigned int aAndroidUpdateFrame = 0;
+\tconst bool aTraceAndroidUpdate = aAndroidUpdateFrame < 3 || (aAndroidUpdateFrame % 60 == 0);
+\tif (aTraceAndroidUpdate)
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector::Update enter frame ") + std::to_string(aAndroidUpdateFrame + 1)).c_str());
+\t++aAndroidUpdateFrame;""",
+    "GameSelector Update entry",
+)
+s = add_before_function_close(
+    s, "void GameSelector::Update()", "GameSelector::Update exit",
+    '\n\tif (aTraceAndroidUpdate) PvzAndroidStartupFileLog("GameSelector::Update exit");\n',
+    "GameSelector Update exit",
+)
+s = insert_once(
+    s,
+    """void GameSelector::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
+{""",
+    """void GameSelector::MouseDown(int x, int y, [[maybe_unused]] int theClickCount)
+{
+\tPvzAndroidStartupFileLog("GameSelector::MouseDown entered");""",
+    "GameSelector MouseDown",
+)
+s = insert_once(
+    s,
+    """void GameSelector::ButtonDepress(int theId)
+{""",
+    """void GameSelector::ButtonDepress(int theId)
+{
+\tPvzAndroidStartupFileLog((std::string("GameSelector::ButtonDepress id ") + std::to_string(theId)).c_str());""",
+    "GameSelector ButtonDepress",
+)
+selector.write_text(s, encoding="utf-8")
+
+achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
+s = achievements.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """void AchievementsWidget::Draw(Graphics* g) {""",
+    """void AchievementsWidget::Draw(Graphics* g) {
+\tstatic unsigned int aAndroidAchievementsDrawCount = 0;
+\tconst bool aTraceAndroidAchievements = aAndroidAchievementsDrawCount < 3;
+\tif (aTraceAndroidAchievements) PvzAndroidStartupFileLog("AchievementsWidget::Draw enter");
+\t++aAndroidAchievementsDrawCount;""",
+    "AchievementsWidget Draw entry",
+)
+s = add_before_function_close(
+    s, "void AchievementsWidget::Draw(Graphics* g)", "AchievementsWidget::Draw exit",
+    '\n\tif (aTraceAndroidAchievements) PvzAndroidStartupFileLog("AchievementsWidget::Draw exit");\n',
+    "AchievementsWidget Draw exit",
+)
+achievements.write_text(s, encoding="utf-8")
+
+reanim = Path("src/PvzpLib/Reanimator.cpp")
+s = reanim.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """\t\twhile (aImageFrame >= aImage->mNumCols)
+\t\t{
+\t\t\taImageFrame -= aImage->mNumCols;
+\t\t}""",
+    """\t\tif (aImage->mNumCols <= 0)
+\t\t{
+\t\t\tconst char* aTrackName = (mDefinition != nullptr && theTrackIndex >= 0 && theTrackIndex < mDefinition->mTracks.count)
+\t\t\t\t? mDefinition->mTracks.tracks[theTrackIndex].mName : "<unknown>";
+\t\t\tPvzAndroidStartupFileLog(
+\t\t\t\t(std::string("Reanimation::DrawTrack invalid image columns: track=") + aTrackName +
+\t\t\t\t", frame=" + std::to_string(aImageFrame) +
+\t\t\t\t", cols=" + std::to_string(aImage->mNumCols) +
+\t\t\t\t", width=" + std::to_string(aImage->mWidth) +
+\t\t\t\t", height=" + std::to_string(aImage->mHeight)).c_str());
+\t\t\treturn false;
+\t\t}
+\t\twhile (aImageFrame >= aImage->mNumCols)
+\t\t{
+\t\t\taImageFrame -= aImage->mNumCols;
+\t\t}""",
+    "Reanimator invalid image columns guard",
+)
+reanim.write_text(s, encoding="utf-8")
+print("Added first-menu-frame, overlay, achievements, update, input, and invalid-image-column diagnostics.")
+
+
+# Guard transformed texture blits against source rectangles outside the actual texture.
+# Restrict the edits to BltTransformed: the same snippets also occur in Blt().
+gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp")
+s = gl.read_text(encoding="utf-8")
+func_start = s.find("void TextureData::BltTransformed(")
+if func_start < 0:
+    raise SystemExit("GLInterface BltTransformed function not found")
+func_end = s.find("\nvoid ", func_start + 1)
+if func_end < 0:
+    func_end = len(s)
+func = s[func_start:func_end]
+
+func = insert_once(
+    func,
+    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+\tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
+    """\tint srcBottom = srcTop  + theSrcRect.mHeight;
+\tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
+\t\tmTexVecWidth <= 0 || mTexVecHeight <= 0) return;
+\tsrcLeft = std::max(0, srcLeft);
+\tsrcTop = std::max(0, srcTop);
+\tsrcRight = std::min(mWidth, srcRight);
+\tsrcBottom = std::min(mHeight, srcBottom);
+\tif (srcLeft >= srcRight || srcTop >= srcBottom) return;""",
+    "GLInterface source rectangle clamp",
+)
+
+func = insert_once(
+    func,
+    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+
+\t\t\tfloat x = dstX, y = dstY;""",
+    """\t\t\tGLuint &tex = GetTexture(srcX, srcY, w, h, u1, v1, u2, v2, uvb);
+\t\t\tif (w <= 0 || h <= 0) return;
+
+\t\t\tfloat x = dstX, y = dstY;""",
+    "GLInterface texture progress guard",
+)
+
+# Keep GetTexture safe even if a future caller bypasses BltTransformed's clamp.
+s = s[:func_start] + func + s[func_end:]
+s = insert_once(
+    s,
+    """{
+\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
+\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
+    """{
+\tstatic GLuint sInvalidTexture = 0;
+\tif (mWidth <= 0 || mHeight <= 0 || mTexPieceWidth <= 0 || mTexPieceHeight <= 0 ||
+\t\tmTexVecWidth <= 0 || mTexVecHeight <= 0 || x < 0 || y < 0 || x >= mWidth || y >= mHeight)
+\t{
+\t\twidth = height = 0;
+\t\tu1 = v1 = u2 = v2 = 0.0f;
+\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
+\t\treturn sInvalidTexture;
+\t}
+\tint tx = x / mTexPieceWidth, ty = y / mTexPieceHeight;
+\tif (tx < 0 || ty < 0 || tx >= mTexVecWidth || ty >= mTexVecHeight)
+\t{
+\t\twidth = height = 0;
+\t\tu1 = v1 = u2 = v2 = 0.0f;
+\t\tuvBounds[0] = uvBounds[1] = uvBounds[2] = uvBounds[3] = 0.0f;
+\t\treturn sInvalidTexture;
+\t}
+\tTextureDataPiece &p = mTextures[ty * mTexVecWidth + tx];""",
+    "GLInterface GetTexture bounds guard",
+)
+gl.write_text(s, encoding="utf-8")
+
+# The achievements sheet is supplied by the Mixed Bag pak and may not have
+# the original 7x3 layout. Log its actual dimensions once and skip invalid cells.
+achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
+s = achievements.read_text(encoding="utf-8")
+s = insert_once(
+    s,
+    """\t\tRect aSrcRect(70 * (i % 7), 70 * (i / 7), 70, 70);
+\t\tRect aDestRect(aImageXPos, aImageYPos, 56, 56);""",
+    """\t\tstatic bool aLoggedAchievementSheet = false;
+\t\tif (!aLoggedAchievementSheet)
+\t\t{
+\t\t\taLoggedAchievementSheet = true;
+\t\t\tPvzAndroidStartupFileLog(
+\t\t\t\t(std::string("AchievementsWidget icon sheet: width=") + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mWidth) +
+\t\t\t\t", height=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mHeight) +
+\t\t\t\t", cols=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mNumCols) +
+\t\t\t\t", rows=" + std::to_string(IMAGE_ACHEESEMENTS_ICONS->mNumRows)).c_str());
+\t\t}
+\t\tRect aSrcRect(70 * (i % 7), 70 * (i / 7), 70, 70);
+\t\tRect aDestRect(aImageXPos, aImageYPos, 56, 56);""",
+    "Achievements icon sheet dimensions",
+)
+s = insert_once(
+    s,
+    """\t\tg->DrawImage(IMAGE_ACHEESEMENTS_ICONS, aDestRect, aSrcRect);
+\t\tg->SetColorizeImages(false);""",
+    """\t\tif (aSrcRect.mX >= 0 && aSrcRect.mY >= 0 &&
+\t\t\taSrcRect.mX + aSrcRect.mWidth <= IMAGE_ACHEESEMENTS_ICONS->mWidth &&
+\t\t\taSrcRect.mY + aSrcRect.mHeight <= IMAGE_ACHEESEMENTS_ICONS->mHeight)
+\t\t\tg->DrawImage(IMAGE_ACHEESEMENTS_ICONS, aDestRect, aSrcRect);
+\t\tg->SetColorizeImages(false);""",
+    "Achievements icon source bounds",
+)
+achievements.write_text(s, encoding="utf-8")

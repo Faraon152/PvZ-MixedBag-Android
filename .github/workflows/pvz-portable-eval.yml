@@ -1,0 +1,163 @@
+name: PvZ-Portable Android evaluation
+
+on:
+  push:
+    branches:
+      - "work/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pvzp-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build pinned PvZ-Portable Android arm64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration repository and pinned submodule
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          lfs: true
+
+      - name: Apply Android import compatibility patch
+        working-directory: third_party/PvZ-Portable
+        run: python3 ../../tools/apply_pak_import_patch.py
+
+      - name: Configure Android display and trace Start transition
+        working-directory: third_party/PvZ-Portable
+        run: python3 ../../tools/apply_android_display_start_patch.py
+
+      - name: Add original XML source fallback installer
+        run: python3 tools/apply_source_fallback_patch.py
+
+      - name: Validate required GOTY source fallback archive
+        shell: bash
+        run: |
+          test -s app/src/main/assets/IceTrail.trail || { echo "::error::IceTrail.trail is missing."; exit 1; }
+          test -s app/src/main/assets/source-fallback.zip || {
+            echo "::error::source-fallback.zip is missing. Commit it at app/src/main/assets/source-fallback.zip before building."
+            exit 1
+          }
+          python3 - <<'PY'
+          import zipfile
+          path = "app/src/main/assets/source-fallback.zip"
+          with zipfile.ZipFile(path) as z:
+              names = [n.replace("\\\\", "/").lower() for n in z.namelist()]
+              reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in names)
+              particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in names)
+              assert reanim == 146 and particles == 112, (reanim, particles)
+              assert "reanim/loadbar_sprout.reanim" in names
+              trail = open("app/src/main/assets/IceTrail.trail", "rb").read()
+              assert b"<Image>IMAGE_ICETRAIL</Image>" in trail and len(trail) == 211
+              print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions; IceTrail.trail present")
+          PY
+
+      - name: Export Mixed Bag PAK resource manifest
+        run: |
+          python3 tools/export_resource_manifest.py app/src/main/assets/main.pak \
+            --resources-cpp third_party/PvZ-Portable/src/Resources.cpp \
+            --output build-reports/mixedbag-resource-manifest.json
+
+      - name: Audit Mixed Bag PAK resource compatibility
+        run: |
+          python3 tools/audit_mixedbag_resources.py app/src/main/assets/main.pak \
+            --resources-cpp third_party/PvZ-Portable/src/Resources.cpp
+
+      - name: Upload Mixed Bag resource analysis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixedBag-resource-analysis
+          path: build-reports/mixedbag-resource-manifest.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "ndk;27.2.12479018"
+
+      - name: Export Android NDK paths
+        shell: bash
+        run: |
+          NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          test -d "$NDK_DIR"
+          echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Set up vcpkg dependencies for the pinned upstream project
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: third_party/PvZ-Portable/vcpkg.json
+
+      - name: Set up Gradle 9.9.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.1"
+
+      - name: Build release APK
+        working-directory: third_party/PvZ-Portable/android
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle wrapper
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon \
+              -PcmakeArgs=-DCMAKE_C_FLAGS=-flto,-DCMAKE_CXX_FLAGS=-flto,-DCMAKE_SHARED_LINKER_FLAGS=-flto; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Gradle build failed; retrying after transient repository errors (attempt $attempt/3)"
+            sleep $((attempt * 30))
+          done
+
+      - name: Verify APK exists and report size
+        shell: bash
+        run: |
+          APK=$(find third_party/PvZ-Portable/android -name "*.apk" -path "*/release/*" -print -quit)
+          test -n "$APK"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/pvz-portable-upstream-arm64.apk
+          python3 - <<'PY'
+          import hashlib, zipfile
+          apk = "dist/pvz-portable-upstream-arm64.apk"
+          expected_size = 113242012
+          expected_sha256 = "53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("assets/main.pak")
+              assert info.file_size == expected_size, f"Wrong main.pak size: {info.file_size}"
+              digest = hashlib.sha256()
+              with z.open(info) as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              assert digest.hexdigest() == expected_sha256, f"Wrong main.pak hash: {digest.hexdigest()}"
+          print("Verified bundled Mixed Bag main.pak: size and SHA-256 match.")
+          PY
+          sha256sum dist/pvz-portable-upstream-arm64.apk
+          ls -lh dist/pvz-portable-upstream-arm64.apk
+
+      - name: Upload evaluation APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: pvz-portable-upstream-android-arm64
+          path: dist/pvz-portable-upstream-arm64.apk
+          if-no-files-found: error
