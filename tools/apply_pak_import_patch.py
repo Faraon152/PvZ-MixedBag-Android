@@ -288,11 +288,7 @@ stage_replacements = [
         "\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
         "\tSDL_Log(\"PvZ stage: parsing properties/resources.xml\");\n\tif (!mResourceManager->ParseResourcesFile(\"properties/resources.xml\"))",
     ),
-    (
-        "\tif (!PvzpLoadResources(\"Init\"))",
-        "\tSDL_Log(\"PvZ stage: resource manifest parsed; loading Init definitions\");\n\tif (!PvzpLoadResources(\"Init\"))",
-    ),
-    (
+    # The current upstream engine no longer has the legacy Init resource-group call.\n    (
         "\tmProfileMgr->Load();",
         "\tSDL_Log(\"PvZ stage: Init definitions loaded; loading profiles\");\n\tmProfileMgr->Load();\n\tSDL_Log(\"PvZ stage: profiles loaded\");",
     ),
@@ -308,11 +304,7 @@ stage_replacements = [
         "\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);",
         "\tSDL_Log(\"PvZ stage: loading reanimation definitions\");\n\tReanimatorLoadDefinitions(gLawnReanimationArray, ReanimationType::NUM_REANIMS);\n\tSDL_Log(\"PvZ stage: reanimation definitions loaded\");",
     ),
-    (
-        "\tif (!PvzpLoadResources(\"LoaderBar\"))",
-        "\tSDL_Log(\"PvZ stage: loading thread entered; LoaderBar resources next\");\n\tif (!PvzpLoadResources(\"LoaderBar\"))",
-    ),
-    (
+    # The current upstream engine no longer has the legacy LoaderBar resource-group call.\n    (
         "\tLoadGroup(\"LoadingImages\", 9);",
         "\tSDL_Log(\"PvZ stage: loading image group\");\n\tLoadGroup(\"LoadingImages\", 9);\n\tSDL_Log(\"PvZ stage: image group finished; loading fonts\");",
     ),
