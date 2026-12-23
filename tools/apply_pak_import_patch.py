@@ -544,7 +544,7 @@ selector = Path("src/Lawn/Widget/GameSelector.cpp")
 selector_source = selector.read_text(encoding="utf-8")
 selector_replacements = [
     (
-        '\tmLoadedResourceNames.push_back("DelayLoad_Zombatar");',
+        '\tmResourceGroups.Acquire("DelayLoad_Zombatar");',
         '\t// Mixed Bag PAK has no Zombatar resources; do not load this group.',
     ),
     (
