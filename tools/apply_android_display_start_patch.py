@@ -200,18 +200,24 @@ lawn.write_text(s, encoding="utf-8")
 
 selector = Path("src/Lawn/Widget/GameSelector.cpp")
 s = selector.read_text(encoding="utf-8")
-s = replace_once(
-    s,
-    """	for (std::string& resource : mLoadedResourceNames)
-		PvzpLoadResources(resource.c_str());""",
-    """	for (std::string& resource : mLoadedResourceNames)
-	{
-		PvzAndroidStartupFileLog((std::string("GameSelector: before PvzpLoadResources: ") + resource).c_str());
-		PvzpLoadResources(resource.c_str());
-		PvzAndroidStartupFileLog((std::string("GameSelector: after PvzpLoadResources: ") + resource).c_str());
-	}""",
-    "GameSelector delayed resource load",
-)
+# Newer upstream versions use ResourceManager::GroupHolder and no longer
+# keep the legacy mLoadedResourceNames vector.
+legacy_delayed_load = """\tfor (std::string& resource : mLoadedResourceNames)
+\t\tPvzpLoadResources(resource.c_str());"""
+if legacy_delayed_load in s:
+    s = replace_once(
+        s,
+        legacy_delayed_load,
+        """\tfor (std::string& resource : mLoadedResourceNames)
+\t{
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector: before PvzpLoadResources: ") + resource).c_str());
+\t\tPvzpLoadResources(resource.c_str());
+\t\tPvzAndroidStartupFileLog((std::string("GameSelector: after PvzpLoadResources: ") + resource).c_str());
+\t}""",
+        "GameSelector delayed resource load",
+    )
+else:
+    print("Skipped legacy GameSelector delayed-load trace; upstream uses ResourceGroups.")
 s = replace_once(
     s,
     """	Reanimation* aSelectorReanim = mApp->AddReanimation(0.5f, 0.5f, 0, ReanimationType::REANIM_SELECTOR_SCREEN);""",
