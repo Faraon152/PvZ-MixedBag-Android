@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Add precise Android resource-loading diagnostics to the pinned PvZ-Portable source."""
+"""Log the original ResourceManager error before it is hidden by the generic dialog."""
 from pathlib import Path
 
-root = Path("third_party/PvZ-Portable")
-resource = root / "src/SexyAppFramework/misc/ResourceManager.cpp"
+resource = Path("third_party/PvZ-Portable/src/SexyAppFramework/misc/ResourceManager.cpp")
 s = resource.read_text(encoding="utf-8")
 include = '#include "PerfTimer.h"'
 include_new = include + '\n#include "Log.h"'
@@ -62,29 +61,4 @@ if old_fail in s:
 elif new_fail not in s:
     raise SystemExit("ResourceManager::Fail body is neither original nor already instrumented")
 resource.write_text(s, encoding="utf-8")
-
-lawn = root / "src/LawnApp.cpp"
-s = lawn.read_text(encoding="utf-8")
-old_load = """	if (mResourceManager->HadError() || !ExtractResourcesByName(mResourceManager.get(), theGroupName))
-	{
-		ShowResourceError();
-		mLoadingFailed = true;
-	}"""
-new_load = """	const bool hadResourceError = mResourceManager->HadError();
-	const bool extractedGroup = hadResourceError ? false :
-		ExtractResourcesByName(mResourceManager.get(), theGroupName);
-	if (hadResourceError || !extractedGroup)
-	{
-		PvzpLogLn("Android resource diagnostic: group='{}', hadError={}, extracted={}, error='{}'",
-			theGroupName, hadResourceError, extractedGroup, mResourceManager->GetErrorText());
-		ShowResourceError();
-		mLoadingFailed = true;
-	}"""
-if old_load in s:
-    if s.count(old_load) != 1:
-        raise SystemExit("LawnApp::LoadGroup failure block is not unique")
-    s = s.replace(old_load, new_load, 1)
-elif new_load not in s:
-    raise SystemExit("LawnApp::LoadGroup failure block is neither original nor instrumented")
-lawn.write_text(s, encoding="utf-8")
-print("Installed exact resource error and failing resource-group diagnostics.")
+print("Installed ResourceManager error logging; existing LoadGroup logger records group and error text.")
