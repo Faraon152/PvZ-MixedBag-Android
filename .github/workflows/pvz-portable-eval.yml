@@ -35,6 +35,9 @@ jobs:
       - name: Log exact Android resource-load failure
         run: python3 tools/apply_resource_diagnostics_patch.py
 
+      - name: Install M0 build identity and persistent resource diagnostics
+        run: python3 tools/apply_m0_diagnostics.py
+
       - name: Configure Android display and trace Start transition
         working-directory: third_party/PvZ-Portable
         run: python3 ../../tools/apply_android_display_start_patch.py
