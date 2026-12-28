@@ -244,62 +244,7 @@ print("Applied native PAK startup diagnostics and mount-failure guard.")
 
 print("Applied PAK-embedded properties import adjustment.")
 
-# Resolve verified Mixed Bag image-ID renames at the engine ResourceManager
-# boundary. The manifest audit already proves these target IDs exist in the
-# bundled PAK; without runtime aliases, upstream extraction asks for obsolete
-# IDs and aborts LoadingImages before the title screen can finish loading.
-resource_manager = Path("src/SexyAppFramework/misc/ResourceManager.cpp")
-rm_source = resource_manager.read_text(encoding="utf-8")
-method_marker = "SharedImageRef ResourceManager::GetImageThrow(const std::string &theId)\n{"
-method_start = rm_source.find(method_marker)
-if method_start < 0 or rm_source.find(method_marker, method_start + 1) >= 0:
-    raise SystemExit("Could not locate unique GetImageThrow implementation")
-method_end = rm_source.find("\nintptr_t", method_start)
-if method_end < 0:
-    raise SystemExit("Could not locate GetImageThrow method boundary")
-method = rm_source[method_start:method_end]
-lookup = "\tResMap::iterator anItr = mImageMap.find(theId);"
-alias_lookup = """\t// Mixed Bag renamed these resources while the pinned engine still
-\t// requests the original PvZ IDs. Keep the aliases at the lookup boundary
-\t// so every caller (not only startup extraction) resolves them consistently.
-\tstd::string aLookupId = theId;
-\tif (theId == "IMAGE_ACHEESEMENTS_BACK_HIGHLIGHT") aLookupId = "IMAGE_ACHIEVEMENT_BACK_GLOW";
-\telse if (theId == "IMAGE_ACHEESEMENTS_BEJEWELED") aLookupId = "IMAGE_ACHIEVEMENT_BEJEWELED";
-\telse if (theId == "IMAGE_ACHEESEMENTS_BOOKWORM") aLookupId = "IMAGE_ACHIEVEMENT_BOOKWORM";
-\telse if (theId == "IMAGE_ACHEESEMENTS_CHINA") aLookupId = "IMAGE_ACHIEVEMENT_TILE_CHINA";
-\telse if (theId == "IMAGE_ACHEESEMENTS_CHUZZLE") aLookupId = "IMAGE_ACHIEVEMENT_CHUZZLE";
-\telse if (theId == "IMAGE_ACHEESEMENTS_HOLE_TILE") aLookupId = "IMAGE_ACHIEVEMENT_TILE";
-\telse if (theId == "IMAGE_ACHEESEMENTS_ICONS") aLookupId = "IMAGE_ACHIEVEMENTS_PORTRAITS";
-\telse if (theId == "IMAGE_ACHEESEMENTS_MORE_BUTTON") aLookupId = "IMAGE_ACHIEVEMENT_MORE";
-\telse if (theId == "IMAGE_ACHEESEMENTS_MORE_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_ACHIEVEMENT_MORE_HIGHLIGHT";
-\telse if (theId == "IMAGE_ACHEESEMENTS_MORE_ROCK") aLookupId = "IMAGE_ACHIEVEMENT_ROCK";
-\telse if (theId == "IMAGE_ACHEESEMENTS_PEGGLE") aLookupId = "IMAGE_ACHIEVEMENT_PEGGLE";
-\telse if (theId == "IMAGE_ACHEESEMENTS_PIPE") aLookupId = "IMAGE_ACHIEVEMENT_PIPE";
-\telse if (theId == "IMAGE_ACHEESEMENTS_TOP_BUTTON") aLookupId = "IMAGE_ACHIEVEMENT_TOP";
-\telse if (theId == "IMAGE_ACHEESEMENTS_TOP_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_ACHIEVEMENT_TOP_HIGHLIGHT";
-\telse if (theId == "IMAGE_ACHEESEMENTS_ZUMA") aLookupId = "IMAGE_ACHIEVEMENT_ZUMA";
-\telse if (theId == "IMAGE_QUICKPLAY_BACK_BUTTON") aLookupId = "IMAGE_QUICKPLAY_LEFT_BUTTON";
-\telse if (theId == "IMAGE_QUICKPLAY_BACK_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_QUICKPLAY_BACK_HIGHLIGHT";
-\telse if (theId == "IMAGE_QUICKPLAY_MINIGAMES_BUTTON") aLookupId = "IMAGE_QUICKPLAY_BUTTON";
-\telse if (theId == "IMAGE_QUICKPLAY_MINIGAMES_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT";
-\telse if (theId == "IMAGE_QUICKPLAY_MINIGAMES_CLOUD") aLookupId = "IMAGE_CLOUD_FOREGROUND";
-\telse if (theId == "IMAGE_QUICKPLAY_PUZZLES_BUTTON") aLookupId = "IMAGE_QUICKPLAY_BUTTON";
-\telse if (theId == "IMAGE_QUICKPLAY_PUZZLES_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT";
-\telse if (theId == "IMAGE_QUICKPLAY_PUZZLES_CLOUD") aLookupId = "IMAGE_CLOUD_FOREGROUND";
-\telse if (theId == "IMAGE_QUICKPLAY_SURVIVAL_BUTTON") aLookupId = "IMAGE_QUICKPLAY_BUTTON";
-\telse if (theId == "IMAGE_QUICKPLAY_SURVIVAL_BUTTON_HIGHLIGHT") aLookupId = "IMAGE_QUICKPLAY_BUTTON_HIGHLIGHT";
-\telse if (theId == "IMAGE_QUICKPLAY_SURVIVAL_CLOUD") aLookupId = "IMAGE_CLOUD_FOREGROUND";
-\telse if (theId == "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_BG") aLookupId = "IMAGE_ACHIEVEMENT_SELECTOR_TILE";
-\telse if (theId == "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL") aLookupId = "IMAGE_ACHIEVEMENT_BUTTON";
-\telse if (theId == "IMAGE_SELECTORSCREEN_ACHIEVEMENTS_PEDESTAL_PRESS") aLookupId = "IMAGE_ACHIEVEMENT_HIGHLIGHT";
-\telse if (theId == "IMAGE_SELECTORSCREEN_MOREWAYSTOPLAY_BG") aLookupId = "IMAGE_QUICKPLAY_BACKGROUND";
-\tResMap::iterator anItr = mImageMap.find(aLookupId);"""
-if method.count(lookup) != 1:
-    raise SystemExit("Expected one GetImageThrow lookup to replace")
-method = method.replace(lookup, alias_lookup, 1)
-rm_source = rm_source[:method_start] + method + rm_source[method_end:]
-resource_manager.write_text(rm_source, encoding="utf-8")
-print("Applied 30 verified Mixed Bag image-ID compatibility aliases to GetImageThrow.")
+
 
 
 
