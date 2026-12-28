@@ -257,15 +257,20 @@ lawn_source = lawn.read_text(encoding="utf-8")
 # be diagnosed without a PC or ADB. The file is:
 # Android/data/io.github.wszqkzqk.pvzportable/files/pvz-startup.log
 if "#include <fstream>" not in lawn_source:
-    lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\n#include <fstream>\n#include <string>", 1)
+    lawn_source = lawn_source.replace("#include <iterator>", "#include <iterator>\n#include <fstream>\n#include <string>\n#include <mutex>", 1)
+elif "#include <mutex>" not in lawn_source:
+    lawn_source = lawn_source.replace("#include <fstream>", "#include <fstream>\n#include <mutex>", 1)
 helper_marker = "bool gIsPartnerBuild = false;"
-helper = """void PvzAndroidStartupFileLog(const char* message)
+helper = """void PvzAndroidStartupFileLog(const char* message, bool reset)
 {
 #if defined(__ANDROID__) && !defined(__TERMUX__)
+    static std::mutex logMutex;
+    std::lock_guard<std::mutex> lock(logMutex);
     const char* resourcePath = SDL_GetAndroidExternalStoragePath();
     if (resourcePath != nullptr)
     {
-        std::ofstream log(std::string(resourcePath) + "/pvz-startup.log", std::ios::app);
+        std::ofstream log(std::string(resourcePath) + "/pvz-startup.log",
+            std::ios::out | (reset ? std::ios::trunc : std::ios::app));
         if (log)
         {
             log << message << '\\n';
@@ -274,6 +279,7 @@ helper = """void PvzAndroidStartupFileLog(const char* message)
     }
 #else
     (void)message;
+    (void)reset;
 #endif
 }
 
@@ -342,7 +348,11 @@ for old, new in stage_replacements:
 import re
 lawn_source = re.sub(
     r'(\tSDL_Log\("(PvZ stage: [^"]+)"[^;]*\);)',
-    lambda match: match.group(1) + '\n\tPvzAndroidStartupFileLog("' + match.group(2) + '");',
+    lambda match: match.group(1) + (
+        '\n\tPvzAndroidStartupFileLog((std::string("PvZ stage: SexyApp::Init returned; shutdown=") + (mShutdown ? "1" : "0")).c_str());'
+        if match.group(2) == "PvZ stage: SexyApp::Init returned; shutdown=%d"
+        else '\n\tPvzAndroidStartupFileLog("' + match.group(2) + '");'
+    ),
     lawn_source,
 )
 
@@ -389,7 +399,7 @@ print("Applied LawnApp startup and loading-thread stage diagnostics.")
 header = Path("src/LawnApp.h")
 header_source = header.read_text(encoding="utf-8")
 header_marker = "extern bool gIsPartnerBuild;"
-declaration = "void PvzAndroidStartupFileLog(const char* message);"
+declaration = "void PvzAndroidStartupFileLog(const char* message, bool reset = false);"
 if declaration not in header_source:
     if header_source.count(header_marker) != 1:
         raise SystemExit("Could not locate unique LawnApp.h logger declaration point")
