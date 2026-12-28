@@ -32,6 +32,9 @@ jobs:
         working-directory: third_party/PvZ-Portable
         run: python3 ../../tools/apply_pak_import_patch.py
 
+      - name: Log exact Android resource-load failure
+        run: python3 tools/apply_resource_diagnostics_patch.py
+
       - name: Configure Android display and trace Start transition
         working-directory: third_party/PvZ-Portable
         run: python3 ../../tools/apply_android_display_start_patch.py
