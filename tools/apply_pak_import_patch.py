@@ -267,7 +267,7 @@ alias_lookup = """\\t// Mixed Bag renamed these resources while the pinned engin
 \\telse if (theId == "IMAGE_ACHEESEMENTS_BEJEWELED") aLookupId = "IMAGE_ACHIEVEMENT_BEJEWELED";
 \\telse if (theId == "IMAGE_ACHEESEMENTS_BOOKWORM") aLookupId = "IMAGE_ACHIEVEMENT_BOOKWORM";
 \\telse if (theId == "IMAGE_ACHEESEMENTS_CHINA") aLookupId = "IMAGE_ACHIEVEMENT_TILE_CHINA";
-\\telse if (theId == "IMAGE_ACHEESEEMENTS_CHUZZLE") aLookupId = "IMAGE_ACHIEVEMENT_CHUZZLE";
+\\telse if (theId == "IMAGE_ACHEESEMENTS_CHUZZLE") aLookupId = "IMAGE_ACHIEVEMENT_CHUZZLE";
 \\telse if (theId == "IMAGE_ACHEESEMENTS_HOLE_TILE") aLookupId = "IMAGE_ACHIEVEMENT_TILE";
 \\telse if (theId == "IMAGE_ACHEESEMENTS_ICONS") aLookupId = "IMAGE_ACHIEVEMENTS_PORTRAITS";
 \\telse if (theId == "IMAGE_ACHEESEMENTS_MORE_BUTTON") aLookupId = "IMAGE_ACHIEVEMENT_MORE";
