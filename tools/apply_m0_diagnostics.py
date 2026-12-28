@@ -139,7 +139,13 @@ new = """bool ResourceManager::Fail(const std::string& theErrorText)
 }"""
 if old in r:
     r = r.replace(old, new, 1)
-elif new not in r:
-    raise SystemExit("ResourceManager::Fail body did not match expected upstream revision")
+elif 'LogErrorLn("Android resource diagnostic: {}", mError);' in r:
+    r = r.replace(
+        'LogErrorLn("Android resource diagnostic: {}", mError);',
+        'LogErrorLn("Android resource diagnostic: {}", mError);\\n\\t\\tPvzAndroidStartupFileLog("RESOURCE_FAIL " + mError);',
+        1,
+    )
+elif 'PvzAndroidStartupFileLog("RESOURCE_FAIL " + mError);' not in r:
+    raise SystemExit("ResourceManager::Fail body did not match expected upstream/diagnostics revision")
 resource.write_text(r, encoding="utf-8")
 print(f"M0 diagnostics installed for BUILD_SHA={sha}, RUN_NUMBER={run}; preload groups use AcquireGroup().")
