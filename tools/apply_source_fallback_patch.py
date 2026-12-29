@@ -42,7 +42,7 @@ if "installSourceFallback(dir)" not in source:
      * start; without it, incompatible legacy compiled definitions may fail.
      */
     private boolean installSourceFallback(File root) {
-        File marker = new File(root, ".source-fallback-v2.ok");
+        File marker = new File(root, ".source-fallback-v3-mixedbag.ok");
         if (marker.isFile()) return true;
         try (InputStream asset = getAssets().open("source-fallback.zip");
              ZipInputStream zip = new ZipInputStream(asset)) {
