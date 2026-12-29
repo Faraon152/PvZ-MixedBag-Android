@@ -10,7 +10,7 @@ def tracks_from_pak(path: Path) -> dict[str, set[str]]:
     pak = read_pak(path)
     result = {}
     for name, blob in pak.items():
-        low = name.lower().replace("\\\\", "/")
+        low = name.lower().replace("\\", "/")
         if low.startswith("compiled/reanim/") and low.endswith(".reanim.compiled"):
             _, definition = decode(blob, REANIM_DEF, name)
             rel = low[len("compiled/reanim/"):-len(".reanim.compiled")]
@@ -21,7 +21,7 @@ def tracks_from_fallback(path: Path) -> dict[str, set[str]]:
     result = {}
     with zipfile.ZipFile(path) as archive:
         for name in archive.namelist():
-            low = name.lower().replace("\\\\", "/")
+            low = name.lower().replace("\\", "/")
             if low.startswith("reanim/") and low.endswith(".reanim"):
                 rel = low[len("reanim/"):-len(".reanim")]
                 root = ET.fromstring(b"<root>" + archive.read(name) + b"</root>")
