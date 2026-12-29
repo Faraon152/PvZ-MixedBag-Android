@@ -87,10 +87,16 @@ jobs:
                   assert b"Constant" not in data, f"forbidden Constant in {name}"
                   assert b"WeakFastInOut" not in data, f"forbidden WeakFastInOut in {name}"
                   ET.fromstring(b"<root>" + data + b"</root>")
+              content_h = hashlib.sha256()
+              for n in sorted(names):
+                  content_h.update(n.encode("utf-8") + b"\\0" + hashlib.sha256(z.read(n)).digest() + b"\\n")
+              expected_content = "f7e3bc984170f524a0994391fff75ef9e3905d682be512fe86ba246d7641d932"
+              assert content_h.hexdigest() == expected_content, f"content SHA-256 {content_h.hexdigest()} != {expected_content}"
               digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-              expected = "b5ec2e64a0cdef54b7b490d3cd179424875cf7a631f4df1fface8172d223f3af"
-              assert digest == expected, f"source-fallback SHA-256 {digest} != {expected}"
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  env.write(f"EXPECTED_FALLBACK_SHA={digest}\\n")
               print(f"M2 archive verified: {len(names)} entries (reanim={reanim}, particle={particles}, trail={trails})")
+              print(f"source-fallback content SHA-256: {content_h.hexdigest()}")
               print(f"source-fallback.zip SHA-256: {digest}")
 
           os.replace(archive_path, "app/src/main/assets/source-fallback.zip")
@@ -183,7 +189,8 @@ jobs:
           apk = Path("dist/pvz-portable-upstream-arm64.apk")
           expected_main_size = 113242012
           expected_main_sha = "53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806"
-          expected_fallback_sha = "b5ec2e64a0cdef54b7b490d3cd179424875cf7a631f4df1fface8172d223f3af"
+          expected_fallback_sha = os.environ["EXPECTED_FALLBACK_SHA"]
+          expected_content = "f7e3bc984170f524a0994391fff75ef9e3905d682be512fe86ba246d7641d932"
           with zipfile.ZipFile(apk) as z:
               main = z.getinfo("assets/main.pak")
               assert main.file_size == expected_main_size, f"Wrong main.pak size: {main.file_size}"
@@ -202,8 +209,14 @@ jobs:
                   particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in norm)
                   trails = sum(n.endswith(".trail") for n in norm)
                   assert (reanim, particles, trails) == (192, 129, 1), (reanim, particles, trails)
+                  content_h = hashlib.sha256()
+                  for n in sorted(names):
+                      content_h.update(n.encode("utf-8") + b"\\0" + hashlib.sha256(fz.read(n)).digest() + b"\\n")
+                  assert content_h.hexdigest() == expected_content, f"embedded content SHA-256 {content_h.hexdigest()} != {expected_content}"
           print(f"Verified assets/main.pak SHA-256: {main_hash}")
           print(f"Verified APK assets/source-fallback.zip SHA-256: {fallback_hash}")
+          print(f"Verified embedded source-fallback content SHA-256: {content_h.hexdigest()}")
+          assert fallback_hash == expected_fallback_sha, f"embedded fallback SHA-256 {fallback_hash} != generated {expected_fallback_sha}"
           print("Verified embedded M2 fallback archive: 322 entries (192/129/1).")
           print(f"APK SHA-256: {hashlib.sha256(apk.read_bytes()).hexdigest()}")
           PY
