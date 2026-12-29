@@ -45,26 +45,56 @@ jobs:
       - name: Add original XML source fallback installer
         run: python3 tools/apply_source_fallback_patch.py
 
-      - name: Validate required GOTY source fallback archive
+      - name: Decode and validate all Mixed Bag compiled resources (M2)
         shell: bash
         run: |
-          test -s app/src/main/assets/IceTrail.trail || { echo "::error::IceTrail.trail is missing."; exit 1; }
-          test -s app/src/main/assets/source-fallback.zip || {
-            echo "::error::source-fallback.zip is missing. Commit it at app/src/main/assets/source-fallback.zip before building."
-            exit 1
-          }
+          set -euo pipefail
+          mkdir -p build-reports
+          python3 tools/compiled_to_xml.py app/src/main/assets/main.pak \
+            --base-fallback app/src/main/assets/source-fallback.zip \
+            --out-zip build-reports/source-fallback.mixedbag.tmp.zip \
+            --report build-reports/m2-compiled-xml-report.json
           python3 - <<'PY'
-          import zipfile
-          path = "app/src/main/assets/source-fallback.zip"
-          with zipfile.ZipFile(path) as z:
-              names = [n.replace("\\\\", "/").lower() for n in z.namelist()]
-              reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in names)
-              particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in names)
-              assert reanim == 146 and particles == 112, (reanim, particles)
-              assert "reanim/loadbar_sprout.reanim" in names
-              trail = open("app/src/main/assets/IceTrail.trail", "rb").read()
-              assert b"<Image>IMAGE_ICETRAIL</Image>" in trail and len(trail) == 211
-              print(f"Original XML fallback: {reanim} reanimations, {particles} particle definitions; IceTrail.trail present")
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report_path = Path("build-reports/m2-compiled-xml-report.json")
+          archive_path = Path("build-reports/source-fallback.mixedbag.tmp.zip")
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          expected_counts = {"reanim": 190, "particle": 123, "trail": 1}
+          expected_hashes = {
+              "reanim": ["0xB393B4C0"],
+              "particle": ["0x411F994D"],
+              "trail": ["0xAB8B62B3"],
+          }
+          assert report["total_decoded"] == 314, report
+          assert report["counts"] == expected_counts, report["counts"]
+          assert report["hashes"] == expected_hashes, report["hashes"]
+          assert report["missing_fonts_in_resources_xml"] == [], report["missing_fonts_in_resources_xml"]
+          assert report["output_entries"] == 322, report["output_entries"]
+
+          with zipfile.ZipFile(archive_path) as z:
+              names = [n for n in z.namelist() if not n.endswith("/")]
+              assert len(names) == 322, len(names)
+              norm = [n.replace("\\\\", "/").lower() for n in names]
+              reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in norm)
+              particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in norm)
+              trails = sum(n.endswith(".trail") for n in norm)
+              assert (reanim, particles, trails) == (192, 129, 1), (reanim, particles, trails)
+              for name in names:
+                  data = z.read(name)
+                  assert b"Constant" not in data, f"forbidden Constant in {name}"
+                  assert b"WeakFastInOut" not in data, f"forbidden WeakFastInOut in {name}"
+                  ET.fromstring(b"<root>" + data + b"</root>")
+              digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+              expected = "b5ec2e64a0cdef54b7b490d3cd179424875cf7a631f4df1fface8172d223f3af"
+              assert digest == expected, f"source-fallback SHA-256 {digest} != {expected}"
+              print(f"M2 archive verified: {len(names)} entries (reanim={reanim}, particle={particles}, trail={trails})")
+              print(f"source-fallback.zip SHA-256: {digest}")
+
+          os.replace(archive_path, "app/src/main/assets/source-fallback.zip")
+          print("Installed validated M2 source-fallback.zip into the CI workspace.")
           PY
 
       - name: Export Mixed Bag PAK resource manifest
@@ -83,7 +113,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MixedBag-resource-analysis
-          path: build-reports/mixedbag-resource-manifest.json
+          path: |
+            build-reports/mixedbag-resource-manifest.json
+            build-reports/m2-compiled-xml-report.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -135,28 +167,45 @@ jobs:
             sleep $((attempt * 30))
           done
 
-      - name: Verify APK exists and report size
+      - name: Verify APK resources and report SHA-256
         shell: bash
         run: |
+          set -euo pipefail
           APK=$(find third_party/PvZ-Portable/android -name "*.apk" -path "*/release/*" -print -quit)
           test -n "$APK"
           test -s "$APK"
           mkdir -p dist
           cp "$APK" dist/pvz-portable-upstream-arm64.apk
           python3 - <<'PY'
-          import hashlib, zipfile
-          apk = "dist/pvz-portable-upstream-arm64.apk"
-          expected_size = 113242012
-          expected_sha256 = "53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806"
+          import hashlib, zipfile, io
+          from pathlib import Path
+
+          apk = Path("dist/pvz-portable-upstream-arm64.apk")
+          expected_main_size = 113242012
+          expected_main_sha = "53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806"
+          expected_fallback_sha = "b5ec2e64a0cdef54b7b490d3cd179424875cf7a631f4df1fface8172d223f3af"
           with zipfile.ZipFile(apk) as z:
-              info = z.getinfo("assets/main.pak")
-              assert info.file_size == expected_size, f"Wrong main.pak size: {info.file_size}"
-              digest = hashlib.sha256()
-              with z.open(info) as f:
-                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                      digest.update(chunk)
-              assert digest.hexdigest() == expected_sha256, f"Wrong main.pak hash: {digest.hexdigest()}"
-          print("Verified bundled Mixed Bag main.pak: size and SHA-256 match.")
+              main = z.getinfo("assets/main.pak")
+              assert main.file_size == expected_main_size, f"Wrong main.pak size: {main.file_size}"
+              main_hash = hashlib.sha256(z.read(main)).hexdigest()
+              assert main_hash == expected_main_sha, f"Wrong main.pak SHA-256: {main_hash}"
+
+              fallback_info = z.getinfo("assets/source-fallback.zip")
+              embedded = z.read(fallback_info)
+              fallback_hash = hashlib.sha256(embedded).hexdigest()
+              assert fallback_hash == expected_fallback_sha, f"Wrong embedded source-fallback SHA-256: {fallback_hash}"
+              with zipfile.ZipFile(io.BytesIO(embedded)) as fz:
+                  names = [n for n in fz.namelist() if not n.endswith("/")]
+                  assert len(names) == 322, len(names)
+                  norm = [n.replace("\\\\", "/").lower() for n in names]
+                  reanim = sum(n.startswith("reanim/") and n.endswith(".reanim") for n in norm)
+                  particles = sum(n.startswith("particles/") and n.endswith(".xml") for n in norm)
+                  trails = sum(n.endswith(".trail") for n in norm)
+                  assert (reanim, particles, trails) == (192, 129, 1), (reanim, particles, trails)
+          print(f"Verified assets/main.pak SHA-256: {main_hash}")
+          print(f"Verified APK assets/source-fallback.zip SHA-256: {fallback_hash}")
+          print("Verified embedded M2 fallback archive: 322 entries (192/129/1).")
+          print(f"APK SHA-256: {hashlib.sha256(apk.read_bytes()).hexdigest()}")
           PY
           sha256sum dist/pvz-portable-upstream-arm64.apk
           ls -lh dist/pvz-portable-upstream-arm64.apk
