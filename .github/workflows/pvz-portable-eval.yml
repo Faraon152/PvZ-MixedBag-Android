@@ -58,7 +58,7 @@ jobs:
             --out-zip build-reports/source-fallback.mixedbag.tmp.zip \
             --report build-reports/m2-compiled-xml-report.json
           python3 - <<'PY'
-          import hashlib, json, os, zipfile
+          import hashlib, json, os, shutil, zipfile
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
@@ -102,13 +102,15 @@ jobs:
               print(f"source-fallback content SHA-256: {content_h.hexdigest()}")
               print(f"source-fallback.zip SHA-256: {digest}")
 
+          shutil.copy2("app/src/main/assets/source-fallback.zip", "build-reports/vanilla-source-fallback.zip")
           os.replace(archive_path, "app/src/main/assets/source-fallback.zip")
+          print("Preserved pristine vanilla source-fallback.zip for M3 comparison.")
           print("Installed validated M2 source-fallback.zip into the CI workspace.")
           PY
 
       - name: Compare Mixed Bag and vanilla reanimation tracks
         run: |
-          python3 tools/audit_reanim_track_deltas.py app/src/main/assets/main.pak app/src/main/assets/source-fallback.zip --output build-reports/m3-reanim-track-audit.json
+          python3 tools/audit_reanim_track_deltas.py app/src/main/assets/main.pak build-reports/vanilla-source-fallback.zip --output build-reports/m3-reanim-track-audit.json
 
       - name: Export Mixed Bag PAK resource manifest
         run: |
