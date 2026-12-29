@@ -73,9 +73,9 @@ if decl not in r:
 for kind, var in (("Image", "anImageRes"), ("Sound", "aSoundRes"), ("Font", "aFontRes")):
     old = f"return DoLoad{kind}({var});"
     new = (
-        f"bool aLoaded = DoLoad{kind}({var});\\n"
-        f'\\t\\t\\t\\tif (!aLoaded) {{ std::string aDiag = std::string("RESOURCE_FAIL group=") + mCurResGroup + " id=" + {var}->mId + " path=" + {var}->mPath + " error=" + GetErrorText(); PvzAndroidStartupFileLog(aDiag.c_str()); }}\\n'
-        "\\t\\t\\t\\treturn aLoaded;"
+        f"bool aLoaded = DoLoad{kind}({var});\n"
+        f'\t\t\t\tif (!aLoaded) {{ std::string aDiag = std::string("RESOURCE_FAIL group=") + mCurResGroup + " id=" + {var}->mId + " path=" + {var}->mPath + " error=" + GetErrorText(); PvzAndroidStartupFileLog(aDiag.c_str()); }}\n'
+        "\t\t\t\treturn aLoaded;"
     )
     if old not in r:
         raise SystemExit(f"DoLoad{kind} return anchor not found")
