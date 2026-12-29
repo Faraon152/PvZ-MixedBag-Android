@@ -165,3 +165,23 @@ GOTY-патч уже применён и проверен. Первичная и
 Проверка выявила ошибку в прежнем workflow: `ORIGINALS/main_original.pak` использовался как ванильная база, хотя его SHA-256 совпадает с Mixed Bag `main.pak` (`53b8f292ce68a41755f128146cee6a94baf7a64ed63dc8bcf7effa905bf7e806`). Это дубликат Mixed Bag PAK, а не vanilla.
 
 Аудитор переведён на сравнение декодированных Mixed Bag reanim из `app/src/main/assets/main.pak` с ванильными XML-анимациями из `app/src/main/assets/source-fallback.zip`. Сравнение учитывает только совпадающие имена reanim и отдельно сообщает файлы, присутствующие только с одной стороны. Количество изменённых файлов будет считаться подтверждённым только после выполнения CI с этим исправлением.
+
+
+## M3.0 — результат сравнения reanimation (Actions #232)
+
+Отчёт `m3-reanim-track-audit.json` извлечён из артефакта `MixedBag-resource-analysis` запуска #232. JSON проходит строгий разбор.
+
+- Mixed Bag reanimations: 190.
+- Vanilla reanimations: 146.
+- Сопоставлено по общему имени: 144.
+- Изменённых пересекающихся reanimation: **15**.
+- Добавлено имён треков: 62; удалено: 5.
+
+Изменённые reanimation: `credits_anyhour`, `credits_main`, `credits_main2`, `credits_main3`, `credits_zombiearmy1`, `credits_zombiearmy2`, `seashroom`, `sunflower`, `tanglekelp`, `twinsunflower`, `zombie`, `zombie_balloon`, `zombie_digger`, `zombie_imp`, `zombie_jackbox`.
+
+Проверка дополнительных водных/трубных треков:
+- `zombie_balloon`: `Zombie_duckytube`, `Zombie_duckytube_back`, `whitewater` (а также water-анимации).
+- `zombie_imp`: `Zombie_duckytube`, `Zombie_whitewater` (имя отличается от `whitewater`), плюс water-анимации.
+- `zombie_jackbox`: `Zombie_duckytube`, `whitewater`, плюс water-анимации.
+
+Это подтверждает наличие треков, но не доказывает, что они должны отображаться постоянно: видимость зависит от анимационных состояний и игрового кода. Сравнение выполнено с исходным vanilla `source-fallback.zip`, сохранённым до M2-перезаписи. `ORIGINALS/main_original.pak` не использовался как vanilla baseline.
