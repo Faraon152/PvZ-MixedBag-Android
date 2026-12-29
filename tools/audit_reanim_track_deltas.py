@@ -57,7 +57,7 @@ def main():
         "note": "Track-name comparison only; it does not infer gameplay semantics or prove that every added track is visible."
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Reanimation track audit: {len(mixed)} Mixed Bag, {len(vanilla)} vanilla, "
           f"{len(rows)} changed, {report['new_track_count']} added track names")
     for row in rows:
