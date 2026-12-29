@@ -68,32 +68,21 @@ if decl not in r:
         raise SystemExit("ResourceManager include anchor is not unique")
     r = r.replace(anchor, anchor + "\n" + decl, 1)
 
+# Record the exact resource that makes a group load stop. The resource
+# identifier and path remain useful even if GetErrorText() is empty.
+for kind, var in (("Image", "anImageRes"), ("Sound", "aSoundRes"), ("Font", "aFontRes")):
+    old = f"return DoLoad{kind}({var});"
+    new = (
+        f"bool aLoaded = DoLoad{kind}({var});\\n"
+        f'\\t\\t\\t\\tif (!aLoaded) {{ std::string aDiag = std::string("RESOURCE_FAIL group=") + mCurResGroup + " id=" + {var}->mId + " path=" + {var}->mPath + " error=" + GetErrorText(); PvzAndroidStartupFileLog(aDiag.c_str()); }}\\n'
+        "\\t\\t\\t\\treturn aLoaded;"
+    )
+    if old not in r:
+        raise SystemExit(f"DoLoad{kind} return anchor not found")
+    r = r.replace(old, new, 1)
+
 # The preceding diagnostics patch adds this LogErrorLn call. Insert a real
 # newline and use the one existing const-char logger, avoiding overloads.
-# Record the exact resource that makes a group load stop. A failed
-# DoLoad* can return false without preserving a useful GetErrorText().
-needle_load = 'return DoLoadImage(anImageRes);'
-if s.count(needle_load) != 1:
-    raise SystemExit("DoLoadImage return anchor is not unique")
-s = s.replace(
-    needle_load,
-    'bool aLoaded = DoLoadImage(anImageRes);\n'
-    '\t\t\t\tif (!aLoaded) { std::string aDiag = std::string("RESOURCE_FAIL group=") + mCurResGroup + " id=" + aRes->mId + " path=" + aRes->mPath + " error=" + GetErrorText(); PvzAndroidStartupFileLog(aDiag.c_str()); }\n'
-    '\t\t\t\treturn aLoaded;',
-    1,
-)
-for kind, var in [("Sound", "aSoundRes"), ("Font", "aFontRes")]:
-    needle_load = f'return DoLoad{kind}({var});'
-    if s.count(needle_load) != 1:
-        raise SystemExit(f"DoLoad{kind} return anchor is not unique")
-    s = s.replace(
-        needle_load,
-        f'bool aLoaded = DoLoad{kind}({var});\n'
-        '\t\t\t\tif (!aLoaded) { std::string aDiag = std::string("RESOURCE_FAIL group=") + mCurResGroup + " id=" + aRes->mId + " path=" + aRes->mPath + " error=" + GetErrorText(); PvzAndroidStartupFileLog(aDiag.c_str()); }\n'
-        '\t\t\t\treturn aLoaded;',
-        1,
-    )
-
 needle = 'LogErrorLn("Android resource diagnostic: {}", mError);'
 if needle in r and 'PvzAndroidStartupFileLog((std::string("RESOURCE_FAIL ") + mError).c_str());' not in r:
     r = r.replace(
