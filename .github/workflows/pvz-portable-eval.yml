@@ -108,7 +108,7 @@ jobs:
 
       - name: Compare Mixed Bag and vanilla reanimation tracks
         run: |
-          python3 tools/audit_reanim_track_deltas.py app/src/main/assets/main.pak ORIGINALS/main_original.pak app/src/main/assets/source-fallback.zip --output build-reports/m3-reanim-track-audit.json
+          python3 tools/audit_reanim_track_deltas.py app/src/main/assets/main.pak app/src/main/assets/source-fallback.zip --output build-reports/m3-reanim-track-audit.json
 
       - name: Export Mixed Bag PAK resource manifest
         run: |
