@@ -46,6 +46,23 @@ jobs:
           # Re-running the patcher must leave the already patched source valid.
           (cd third_party/PvZ-Portable && python3 ../../tools/apply_android_display_start_patch.py)
 
+      - name: Apply Mixed Bag Brickhead vertical-slice patch
+        working-directory: third_party/PvZ-Portable
+        run: python3 ../../tools/apply_m4_brickhead_patch.py
+
+      - name: Verify Mixed Bag patch idempotence
+        run: |
+          python3 -m py_compile tools/apply_m4_brickhead_patch.py
+          (cd third_party/PvZ-Portable && python3 ../../tools/apply_m4_brickhead_patch.py)
+          python3 - <<'PY'
+          from pathlib import Path
+          constants = Path("engine/mixedbag/MixedBagConstants.h").read_text()
+          patcher = Path("tools/apply_m4_brickhead_patch.py").read_text()
+          assert "ENABLE_PHONE_TEST_SPAWN = false" in constants
+          assert "ENABLE_PHONE_TEST_SPAWN &&" in patcher
+          print("PASS: unverified deterministic Brickhead spawn is disabled")
+          PY
+
       - name: Run viewport and host regression tests
         run: |
           python3 tools/test_m3_2_viewport_math.py
