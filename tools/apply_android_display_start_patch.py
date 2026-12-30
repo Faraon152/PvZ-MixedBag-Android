@@ -803,6 +803,14 @@ gl.write_text(s, encoding="utf-8")
 
 lawn = Path("src/LawnApp.cpp")
 s = lawn.read_text(encoding="utf-8")
+# LawnApp.h only forward-declares Sexy::GLInterface. Accessing mWidth here
+# requires the complete class definition in this translation unit.
+gl_interface_include = '#include "SexyAppFramework/graphics/GLInterface.h"'
+if gl_interface_include not in s:
+    include_anchor = '#include "LawnApp.h"'
+    if include_anchor not in s:
+        raise SystemExit("LawnApp.cpp include anchor not found")
+    s = s.replace(include_anchor, include_anchor + "\n" + gl_interface_include, 1)
 s = m3_replace_once(
     s,
     """\tmBoard = new Board(this);
