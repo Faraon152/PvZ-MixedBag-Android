@@ -8,7 +8,7 @@
 namespace MixedBag::Brickhead
 {
 // Temporary deterministic device-only test. Remove after M4.1 validation.
-inline constexpr bool ENABLE_PHONE_TEST_SPAWN = true; // TODO(RE)
+inline constexpr bool ENABLE_PHONE_TEST_SPAWN = false; // disabled until original spawn rules are recovered
 // TODO(RE): recover exact brick helmet health from Mixed Bag 1.0.4.
 inline constexpr int HELM_HEALTH = 400;
 
