@@ -1,0 +1,76 @@
+name: M3.2 engine patch validation
+
+on:
+  push:
+    branches:
+      - "feature/m3.2-viewport"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m3-2-engine-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration repository and pinned engine
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          lfs: true
+
+      - name: Install Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Apply prerequisite Android source patches
+        run: |
+          set -euo pipefail
+          python3 tools/apply_pak_import_patch.py
+          python3 tools/apply_resource_diagnostics_patch.py
+          python3 tools/apply_m0_diagnostics.py
+
+      - name: Apply M3.2 wide viewport and Board patch
+        working-directory: third_party/PvZ-Portable
+        run: python3 ../../tools/apply_android_display_start_patch.py
+
+      - name: Check patcher syntax and idempotence
+        run: |
+          python3 -m py_compile tools/apply_android_display_start_patch.py
+          # Re-running the patcher must leave the already patched source valid.
+          (cd third_party/PvZ-Portable && python3 ../../tools/apply_android_display_start_patch.py)
+
+      - name: Run viewport and host regression tests
+        run: |
+          python3 tools/test_m3_2_viewport_math.py
+          bash tests/run_host_tests.sh
+
+      - name: Verify the applied engine contract
+        working-directory: third_party/PvZ-Portable
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp").read_text()
+          renderer_h = Path("src/SexyAppFramework/graphics/GLRenderer.h").read_text()
+          renderer_cpp = Path("src/SexyAppFramework/graphics/GLRenderer.cpp").read_text()
+          lawn = Path("src/LawnApp.cpp").read_text()
+          board = Path("src/Lawn/Board.cpp").read_text()
+          checks = {
+              "wide drawable world width": "scaledWidth" in gl and "mWidth = std::max(mApp->mWidth" in gl,
+              "wide viewport instead of 4:3 pillarbox": "Wide displays reveal more horizontal game world" in gl,
+              "projection setter declared": "void SetProjection(int theWidth, int theHeight);" in renderer_h,
+              "projection setter implemented": "void GLRenderer::SetProjection(int theWidth, int theHeight)" in renderer_cpp,
+              "Board uses expanded width": "const int aBoardWidth = mGLInterface ? mGLInterface->mWidth : mWidth;" in lawn,
+              "backdrop extends left edge": "const int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);" in board,
+          }
+          for name, ok in checks.items():
+              print(("PASS" if ok else "FAIL") + ": " + name)
+          if not all(checks.values()):
+              raise SystemExit(1)
+          PY
