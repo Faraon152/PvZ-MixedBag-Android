@@ -71,8 +71,8 @@ jobs:
               "Board uses expanded width": "const int aBoardWidth = mGLInterface ? mGLInterface->mWidth : mWidth;" in lawn,
               "backdrop dynamic offset keeps stock constant": "const int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);" in draw_backdrop,
               "all backdrop draw sites use dynamic offset": "BOARD_OFFSET" not in draw_backdrop.replace("const int aBackdropOffset = std::max(BOARD_OFFSET,", ""),
-              "touch X remap uses presentation source rect": "theX = (theX - mMouseSourceRect.mX)" in widget_manager,
-              "touch Y remap uses presentation source rect": "theY = (theY - mMouseSourceRect.mY)" in widget_manager,
+              "touch X remap uses presentation source rect": "theX - mMouseSourceRect.mX" in widget_manager and "mMouseDestRect.mWidth" in widget_manager,
+              "touch Y remap uses presentation source rect": "theY - mMouseSourceRect.mY" in widget_manager and "mMouseDestRect.mHeight" in widget_manager,
           }
           for name, ok in checks.items():
               print(("PASS" if ok else "FAIL") + ": " + name)
