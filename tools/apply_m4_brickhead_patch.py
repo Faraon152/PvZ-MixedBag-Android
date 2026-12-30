@@ -16,6 +16,14 @@ def patch(rel, old, new, label):
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
     print(f"applied: {label}")
 
+# Add the Mixed Bag source directory to the upstream build graph.
+patch("CMakeLists.txt",
+"""\tsrc/Lawn/*.cpp
+\tsrc/Lawn/Widget/*.cpp""",
+"""\tsrc/Lawn/*.cpp
+\tsrc/MixedBag/*.cpp
+\tsrc/Lawn/Widget/*.cpp""", "CMake MixedBag source glob")
+
 # Stable enum additions: preserve all vanilla IDs.
 patch("src/ConstEnums.h",
 """	HELMTYPE_TALLNUT = 9
@@ -76,6 +84,16 @@ patch("src/PvzpLib/PvzpParticle.cpp",
 
 # Resource IDs are appended, not inserted, to preserve existing ResourceId values.
 patch("src/Resources.h",
+"""\t\tIMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
+\t\tRESOURCE_ID_MAX""",
+"""\t\tIMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
+\t\tIMAGE_REANIM_ZOMBIE_BRICK1_ID,
+\t\tIMAGE_REANIM_ZOMBIE_BRICK2_ID,
+\t\tIMAGE_REANIM_ZOMBIE_BRICK3_ID,
+\t\tSOUND_BRICKHIT_ID,
+\t\tSOUND_BRICKHIT2_ID,
+\t\tRESOURCE_ID_MAX""", "ResourceId append")
+patch("src/Resources.h",
 """		IMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
 		RESOURCE_ID_MAX""",
 """		IMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
@@ -130,10 +148,14 @@ patch("src/Resources.cpp",
 };""", "gResources append")
 
 # Zombie data and armor behaviour.
-patch("src/Lawn/Zombie.cpp",
-"""#include "Zombie.h" """,
-"""#include "Zombie.h"
-#include "MixedBag/MixedBagConstants.h" """, "MixedBag constants include")
+p = ROOT / "src/Lawn/Zombie.cpp"
+zombie_source = p.read_text(encoding="utf-8")
+include_line = '#include "Zombie.h"'
+include_new = include_line + '\n#include "MixedBag/MixedBagConstants.h"'
+if include_new not in zombie_source:
+    if zombie_source.count(include_line) != 1:
+        raise SystemExit("Zombie.h include: expected one exact include")
+    p.write_text(zombie_source.replace(include_line, include_new, 1), encoding="utf-8")
 patch("src/Lawn/Zombie.cpp",
 """	{ .mZombieType = ZOMBIE_REDEYE_GARGANTUAR, .mReanimationType = REANIM_GARGANTUAR, .mZombieValue = 10, .mStartingLevel = 48, .mFirstAllowedWave = 15, .mPickWeight = 6000, .mZombieName = "REDEYED_GARGANTUAR" },
 };""",
