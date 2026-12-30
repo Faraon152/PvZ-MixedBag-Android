@@ -739,13 +739,10 @@ if "const int aBackdropOffset" not in draw:
 \tconst int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);""",
         "dynamic background offset",
     )
-for old, new, label in [
-    ("-BOARD_OFFSET", "-aBackdropOffset", "background left edge"),
-    ("239 - BOARD_OFFSET", "239 - aBackdropOffset", "first soil overlay"),
-    ("235 - BOARD_OFFSET", "235 - aBackdropOffset", "second soil overlay"),
-    ("232 - BOARD_OFFSET", "232 - aBackdropOffset", "resod background source"),
-]:
-    draw = m3_replace_once(draw, old, new, label)
+# Replace every stock BOARD_OFFSET occurrence in this function. There are
+# several repeated draw calls for unsodded backgrounds and tutorial overlays;
+# requiring a single match incorrectly aborts on the valid upstream source.
+draw = draw.replace("BOARD_OFFSET", "aBackdropOffset")
 s = s[:draw_start] + draw + s[draw_end:]
 board.write_text(s, encoding="utf-8")
 print("M3.2: DrawBackdrop extends its left edge to cover the full expanded Board viewport.")
