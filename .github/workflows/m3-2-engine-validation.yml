@@ -47,8 +47,7 @@ jobs:
           (cd third_party/PvZ-Portable && python3 ../../tools/apply_android_display_start_patch.py)
 
       - name: Apply Mixed Bag Brickhead vertical-slice patch
-        working-directory: third_party/PvZ-Portable
-        run: python3 ../../tools/apply_m4_brickhead_patch.py
+        run: python3 tools/apply_m4_brickhead_patch.py
 
       - name: Verify Mixed Bag patch idempotence
         run: |
