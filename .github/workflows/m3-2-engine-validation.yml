@@ -32,7 +32,7 @@ jobs:
       - name: Apply prerequisite Android source patches
         run: |
           set -euo pipefail
-          python3 tools/apply_pak_import_patch.py
+          (cd third_party/PvZ-Portable && python3 ../../tools/apply_pak_import_patch.py)
           python3 tools/apply_resource_diagnostics_patch.py
           python3 tools/apply_m0_diagnostics.py
 
