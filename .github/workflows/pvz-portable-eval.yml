@@ -45,8 +45,13 @@ jobs:
       - name: Add original XML source fallback installer
         run: python3 tools/apply_source_fallback_patch.py
 
-      - name: Apply M3 anim_brick visibility fix
-        run: python3 tools/apply_m3_anim_brick_patch.py
+      - name: Install Mixed Bag engine sources and apply Brickhead patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p third_party/PvZ-Portable/src/MixedBag
+          cp -a engine/mixedbag/. third_party/PvZ-Portable/src/MixedBag/
+          python3 tools/apply_m4_brickhead_patch.py
 
       - name: Decode and validate all Mixed Bag compiled resources (M2)
         shell: bash
