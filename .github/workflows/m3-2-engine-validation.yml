@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: m3-2-engine-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
