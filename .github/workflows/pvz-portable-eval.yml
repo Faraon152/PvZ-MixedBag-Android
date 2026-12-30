@@ -113,6 +113,9 @@ jobs:
           print("Installed validated M2 source-fallback.zip into the CI workspace.")
           PY
 
+      - name: Validate Brickhead image and sound preload groups inside main.pak
+        run: python3 tools/validate_m4_resource_groups.py
+
       - name: Compare Mixed Bag and vanilla reanimation tracks
         run: |
           python3 tools/audit_reanim_track_deltas.py app/src/main/assets/main.pak build-reports/vanilla-source-fallback.zip --output build-reports/m3-reanim-track-audit.json

@@ -254,6 +254,25 @@ patch("src/Lawn/Zombie.cpp",
 			aBodyReanim->SetImageOverride("anim_brick", IMAGE_REANIM_ZOMBIE_BRICK3);
 		}""", "Brick damage stage images")
 
+
+# Deterministic M4.1 phone test: spawn one Brickhead on Adventure 1-1,
+# third wave (mCurrentWave is zero-based), row 2.
+patch("src/Lawn/Board.cpp",
+'#include "Board.h"',
+'#include "Board.h"\n#include "MixedBag/MixedBagConstants.h"', "Board Mixed Bag constants include")
+patch("src/Lawn/Board.cpp",
+"""\tif (mCurrentWave == mNumWaves - 1 && !mApp->IsContinuousChallenge())""",
+"""\tif (MixedBag::Brickhead::ENABLE_PHONE_TEST_SPAWN &&
+\t\tmApp->mGameMode == GameMode::GAMEMODE_ADVENTURE &&
+\t\tmLevel == 1 &&
+\t\tmCurrentWave == 2)
+\t{
+\t\tAddZombieInRow(ZombieType::ZOMBIE_BRICKHEAD, 2, mCurrentWave);
+\t}
+
+\tif (mCurrentWave == mNumWaves - 1 && !mApp->IsContinuousChallenge())""",
+"Deterministic Adventure 1-1 Brickhead phone spawn")
+
 # Verify no accidental duplicate IDs / malformed enum changes before CMake.
 for rel, needles in {
     "src/Resources.h": ["IMAGE_REANIM_ZOMBIE_BRICK1_ID", "SOUND_BRICKHIT2_ID"],
