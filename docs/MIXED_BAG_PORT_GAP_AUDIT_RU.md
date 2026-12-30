@@ -185,3 +185,31 @@ GOTY-патч уже применён и проверен. Первичная и
 - `zombie_jackbox`: `Zombie_duckytube`, `whitewater`, плюс water-анимации.
 
 Это подтверждает наличие треков, но не доказывает, что они должны отображаться постоянно: видимость зависит от анимационных состояний и игрового кода. Сравнение выполнено с исходным vanilla `source-fallback.zip`, сохранённым до M2-перезаписи. `ORIGINALS/main_original.pak` не использовался как vanilla baseline.
+
+
+## 5.3. Полный аудит keyframe-значений (CI #34 и последующие проверки)
+
+Новый `tools/audit_reanim_track_deltas.py` сравнивает не только список tracks, но и FPS, порядок keyframes и значения полей `x,y,kx,ky,sx,sy,f,a,i,font,text`. Сравнение идёт с vanilla XML из `source-fallback.zip`, а не с дубликатом Mixed Bag PAK.
+
+Подтверждённые числа полного отчёта:
+- 190 Mixed Bag reanimations;
+- 146 vanilla reanimations;
+- 144 совпадающих имён;
+- 144 из 144 совпадающих наборов имеют отличия хотя бы в одном поле/track;
+- 62 новых tracks, 5 удалённых;
+- 2 411 изменённых tracks;
+- 386 689 изменённых keyframes.
+
+В раннем M3.0 отчёте фигурировало 15 изменённых reanimation. Это число нельзя использовать как итог полного сравнения значений keyframes: ранний отчёт и текущий аудитор применяли разные критерии фиксации изменений. Для актуальной карты используем подробный JSON-отчёт CI #34 и его строгую проверку.
+
+Отдельно подтверждены следующие важные изменения:
+- `zombie`: +3 tracks (`anim_bash`, `anim_brick`, `anim_screendoor_whitewater`), 42 изменённых tracks;
+- `zombie_balloon`: +6 tracks, включая `anim_waterpop`, 29 изменённых tracks;
+- `zombie_imp`: +8 tracks, включая водные состояния, 20 изменённых tracks;
+- `zombie_jackbox`: +4 tracks, включая `anim_swim` и `anim_waterdeath`, 27 изменённых tracks;
+- `zombie_digger`: +5 и -1 track, 29 изменённых tracks;
+- `seashroom`: +2 tracks, включая aquarium-состояния;
+- `tanglekelp`: +4 tracks, включая наземные grab/idle;
+- `sunflower` и `twinsunflower`: дополнительные face/sleep/yawn tracks.
+
+Все эти различия относятся к ресурсам reanimation. Они не раскрывают сами по себе логику атак, урон, cooldown, spawn weights, коллизии или правила Quick Play.
