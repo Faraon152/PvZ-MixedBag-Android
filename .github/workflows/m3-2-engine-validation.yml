@@ -43,7 +43,6 @@ jobs:
       - name: Check patcher syntax and idempotence
         run: |
           python3 -m py_compile tools/apply_android_display_start_patch.py
-          # Re-running the patcher must leave the already patched source valid.
           (cd third_party/PvZ-Portable && python3 ../../tools/apply_android_display_start_patch.py)
 
       - name: Apply Mixed Bag Brickhead vertical-slice patch
@@ -62,9 +61,10 @@ jobs:
           print("PASS: unverified deterministic Brickhead spawn is disabled")
           PY
 
-      - name: Run viewport and host regression tests
+      - name: Run viewport, host, and reanimation audit regression tests
         run: |
           python3 tools/test_m3_2_viewport_math.py
+          python3 -m unittest discover -s tools -p 'test_reanim_keyframe_audit.py' -v
           bash tests/run_host_tests.sh
 
       - name: Set up Android native compilation toolchain
@@ -116,7 +116,7 @@ jobs:
           lawn = Path("src/LawnApp.cpp").read_text()
           board = Path("src/Lawn/Board.cpp").read_text()
           widget_manager = Path("src/SexyAppFramework/widget/WidgetManager.cpp").read_text()
-          draw_backdrop = board[board.find("void Board::DrawBackdrop(Graphics* g)"):board.find("\nvoid Board::", board.find("void Board::DrawBackdrop(Graphics* g)") + 1)]
+          draw_backdrop = board[board.find("void Board::DrawBackdrop(Graphics* g)"):board.find("\\nvoid Board::", board.find("void Board::DrawBackdrop(Graphics* g)") + 1)]
           checks = {
               "wide drawable world width": "scaledWidth" in gl and "mWidth = std::max(mApp->mWidth" in gl,
               "wide viewport instead of 4:3 pillarbox": "Wide displays reveal more horizontal game world" in gl,
