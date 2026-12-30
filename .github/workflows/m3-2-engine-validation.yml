@@ -67,6 +67,21 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_reanim_keyframe_audit.py' -v
           bash tests/run_host_tests.sh
 
+      - name: Generate Mixed Bag versus vanilla reanimation delta report
+        run: |
+          python3 tools/audit_reanim_track_deltas.py \
+            app/src/main/assets/main.pak \
+            app/src/main/assets/source-fallback.zip \
+            --output reanimation-delta-report.json
+
+      - name: Upload reanimation delta report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixedbag-reanimation-delta-report
+          path: reanimation-delta-report.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Set up Android native compilation toolchain
         uses: actions/setup-java@v5
         with:
