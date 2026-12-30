@@ -447,6 +447,44 @@ s = insert_once(
 \tPvzAndroidStartupFileLog((std::string("GameSelector::ButtonDepress id ") + std::to_string(theId)).c_str());""",
     "GameSelector ButtonDepress",
 )
+# Earlier startup diagnostics already declare aLoggedFirstFrame in this
+# function. The detailed trace must use a separate name and must not leave
+# duplicate local declarations if an older patch revision was partially applied.
+s = s.replace(
+    "\tstatic bool aLoggedFirstFrame = false;",
+    "\tstatic bool aLoggedDetailedFrame = false;",
+)
+s = s.replace(
+    "\tif (!aLoggedFirstFrame)\n\t{\n\t\tPvzAndroidStartupFileLog(\"GameSelector::Draw first frame\");\n\t\taLoggedFirstFrame = true;\n\t}",
+    "\tif (!aLoggedDetailedFrame)\n\t{\n\t\tPvzAndroidStartupFileLog(\"GameSelector::Draw first frame\");\n\t\taLoggedDetailedFrame = true;\n\t}",
+)
+draw_start = s.find("void GameSelector::Draw(Graphics* g)")
+if draw_start < 0:
+    raise SystemExit("GameSelector::Draw not found after diagnostics patch")
+draw_open = s.find("{", draw_start)
+depth = 0
+draw_end = -1
+for index in range(draw_open, len(s)):
+    if s[index] == "{":
+        depth += 1
+    elif s[index] == "}":
+        depth -= 1
+        if depth == 0:
+            draw_end = index + 1
+            break
+if draw_end < 0:
+    raise SystemExit("GameSelector::Draw closing brace not found")
+draw_body = s[draw_start:draw_end]
+for declaration in (
+    "\tstatic unsigned int aAndroidDrawFrame = 0;\n",
+    "\tconst bool aTraceAndroidDraw = aAndroidDrawFrame < 3;\n",
+):
+    first = draw_body.find(declaration)
+    if first >= 0:
+        tail = draw_body[first + len(declaration):].replace(declaration, "", 1)
+        draw_body = draw_body[:first + len(declaration)] + tail
+s = s[:draw_start] + draw_body + s[draw_end:]
+
 selector.write_text(s, encoding="utf-8")
 
 achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
