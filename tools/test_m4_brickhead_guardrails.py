@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guardrails for provisional Brickhead code: never enable guessed balance."""
+"""Guardrails for provisional Brickhead code and its wired engine paths."""
 from pathlib import Path
 import unittest
 
@@ -28,6 +28,29 @@ class BrickheadGuardrailTests(unittest.TestCase):
     def test_brickhead_cannot_enter_random_wave_pool_yet(self):
         self.assertIn("STARTING_LEVEL = 99", self.constants)
         self.assertIn("PICK_WEIGHT = 0", self.constants)
+
+    def test_brickhead_type_and_armor_are_wired(self):
+        for marker in (
+            '"HELMTYPE_BRICK"',
+            '"ZOMBIE_BRICKHEAD"',
+            '"Brickhead initialization"',
+            '"Brick armor damage thresholds"',
+            '"Brick damage stage images"',
+            '"Brick armor drop"',
+        ):
+            self.assertIn(marker, self.patcher)
+
+    def test_brickhead_visual_and_audio_resources_are_registered(self):
+        for marker in (
+            '"Brick image declarations"',
+            '"Brick image definitions"',
+            '"Brick image extraction"',
+            '"Brick hit Foley"',
+            '"Brick sound extraction"',
+            '"ZombieBrick particle"',
+            '"Brick impact sound"',
+        ):
+            self.assertIn(marker, self.patcher)
 
     def test_no_fake_test_spawn_is_enabled_by_patcher(self):
         self.assertNotIn("ENABLE_PHONE_TEST_SPAWN = true", self.patcher)
