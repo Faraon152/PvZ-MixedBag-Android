@@ -348,7 +348,7 @@ s = insert_once(
 {""",
     """void GameSelector::Draw(Graphics* g)
 {
-\tstatic unsigned int aAndroidDrawFrame = 0;
+\tstatic bool aLoggedDetailedFrame = false;\n\tif (!aLoggedDetailedFrame)\n\t{\n\t\tPvzAndroidStartupFileLog("GameSelector::Draw detailed trace active");\n\t\taLoggedDetailedFrame = true;\n\t}\n\tstatic unsigned int aAndroidDrawFrame = 0;
 \tconst bool aTraceAndroidDraw = aAndroidDrawFrame < 3;
 \tif (aTraceAndroidDraw)
 \t\tPvzAndroidStartupFileLog((std::string("GameSelector::Draw enter frame ") + std::to_string(aAndroidDrawFrame + 1)).c_str());
@@ -447,17 +447,7 @@ s = insert_once(
 \tPvzAndroidStartupFileLog((std::string("GameSelector::ButtonDepress id ") + std::to_string(theId)).c_str());""",
     "GameSelector ButtonDepress",
 )
-# Earlier startup diagnostics already declare aLoggedFirstFrame in this
-# function. The detailed trace must use a separate name and must not leave
-# duplicate local declarations if an older patch revision was partially applied.
-s = s.replace(
-    "\tstatic bool aLoggedFirstFrame = false;",
-    "\tstatic bool aLoggedDetailedFrame = false;",
-)
-s = s.replace(
-    "\tif (!aLoggedFirstFrame)\n\t{\n\t\tPvzAndroidStartupFileLog(\"GameSelector::Draw first frame\");\n\t\taLoggedFirstFrame = true;\n\t}",
-    "\tif (!aLoggedDetailedFrame)\n\t{\n\t\tPvzAndroidStartupFileLog(\"GameSelector::Draw first frame\");\n\t\taLoggedDetailedFrame = true;\n\t}",
-)
+# The detailed trace uses a distinct local flag from the older first-frame log.
 draw_start = s.find("void GameSelector::Draw(Graphics* g)")
 if draw_start < 0:
     raise SystemExit("GameSelector::Draw not found after diagnostics patch")
