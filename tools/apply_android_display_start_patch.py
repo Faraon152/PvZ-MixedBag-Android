@@ -582,3 +582,139 @@ s = insert_once(
     "Achievements icon source bounds",
 )
 achievements.write_text(s, encoding="utf-8")
+
+
+# M3.2 wide gameplay viewport. Keep the framework's 800x600 logical UI
+# coordinate system, but widen the GL world and Board to the drawable aspect.
+# WidgetManager's existing centered destination rectangle then keeps legacy
+# menus in the 4:3 safe area while Board receives the extra horizontal space.
+def m3_replace_once(source, old, new, label):
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"M3.2 {label}: expected one source match, found {count}")
+    return source.replace(old, new, 1)
+
+renderer_h = Path("src/SexyAppFramework/graphics/GLRenderer.h")
+s = renderer_h.read_text(encoding="utf-8")
+s = m3_replace_once(
+    s,
+    "\tbool Init(int theWidth, int theHeight);",
+    "\tbool Init(int theWidth, int theHeight);\n\tvoid SetProjection(int theWidth, int theHeight);",
+    "GLRenderer projection declaration",
+)
+renderer_h.write_text(s, encoding="utf-8")
+
+renderer_cpp = Path("src/SexyAppFramework/graphics/GLRenderer.cpp")
+s = renderer_cpp.read_text(encoding="utf-8")
+s = m3_replace_once(
+    s,
+    """\tglUseProgram(mProgram.Get());
+\tfloat ortho[16];
+\tMakeOrthoMatrix(0, static_cast<float>(theWidth), static_cast<float>(theHeight), 0, -10, 10, ortho);
+\tglUniformMatrix4fv(mUfViewProjMtx, 1, GL_FALSE, ortho);""",
+    """\tSetProjection(theWidth, theHeight);""",
+    "GLRenderer initial projection",
+)
+if "void GLRenderer::SetProjection(int theWidth, int theHeight)" not in s:
+    marker = "bool GLRenderer::Init(int theWidth, int theHeight)"
+    if s.count(marker) != 1:
+        raise SystemExit("M3.2 GLRenderer Init implementation not found uniquely")
+    method = """void GLRenderer::SetProjection(int theWidth, int theHeight)
+{
+\tif (theWidth <= 0 || theHeight <= 0 || !mProgram)
+\t\treturn;
+
+\tSubmit();
+\tglUseProgram(mProgram.Get());
+\tfloat ortho[16];
+\tMakeOrthoMatrix(0.0f, static_cast<float>(theWidth),
+\t\tstatic_cast<float>(theHeight), 0.0f, -10.0f, 10.0f, ortho);
+\tglUniformMatrix4fv(mUfViewProjMtx, 1, GL_FALSE, ortho);
+}
+
+"""
+    s = s.replace(marker, method + marker, 1)
+renderer_cpp.write_text(s, encoding="utf-8")
+
+gl = Path("src/SexyAppFramework/graphics/GLInterface.cpp")
+s = gl.read_text(encoding="utf-8")
+s = m3_replace_once(
+    s,
+    """\t// Letterbox to 4:3
+\tif (width * 3 > height * 4)
+\t{
+\t\tvw = height * 4 / 3;
+\t\tvx = (width - vw) / 2;
+\t}
+\telse if (width * 3 < height * 4)
+\t{
+\t\tvh = width * 3 / 4;
+\t\tvy = (height - vh) / 2;
+\t}""",
+    """\t// Wide displays reveal more horizontal game world. Keep the original
+\t// 4:3 presentation only when the drawable is narrower than 4:3.
+\tif (width * 3 < height * 4)
+\t{
+\t\tvh = width * 3 / 4;
+\t\tvy = (height - vh) / 2;
+\t}""",
+    "GL viewport policy",
+)
+s = m3_replace_once(
+    s,
+    """bool GLInterface::Init()
+{
+\tPlatformGLInit();
+\tglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+\tif (!mRenderer->Init(mWidth, mHeight))""",
+    """bool GLInterface::Init()
+{
+\tPlatformGLInit();
+\tglPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+\t// The application keeps its legacy 800x600 UI coordinates. Expand only
+\t// the horizontal world coordinate range to match a landscape drawable.
+#ifndef __SWITCH__
+\tint drawableWidth = 0, drawableHeight = 0;
+\tif (SDL_GetWindowSizeInPixels(mApp->mWindow.get(), &drawableWidth, &drawableHeight) &&
+\t\tdrawableWidth > 0 && drawableHeight > 0 && drawableWidth * 3 >= drawableHeight * 4)
+\t{
+\t\tconst int64_t scaledWidth =
+\t\t\t(static_cast<int64_t>(mHeight) * drawableWidth + drawableHeight / 2) / drawableHeight;
+\t\tmWidth = std::max(mApp->mWidth, static_cast<int>(scaledWidth));
+\t}
+#endif
+
+\tif (!mRenderer->Init(mWidth, mHeight))""",
+    "GLInterface dynamic world width",
+)
+s = m3_replace_once(
+    s,
+    """\tSetVideoOnlyDraw(false);
+\treturn true;""",
+    """\tSetVideoOnlyDraw(false);
+\tUpdateViewport();
+\treturn true;""",
+    "initial viewport setup",
+)
+gl.write_text(s, encoding="utf-8")
+
+lawn = Path("src/LawnApp.cpp")
+s = lawn.read_text(encoding="utf-8")
+s = m3_replace_once(
+    s,
+    """\tmBoard = new Board(this);
+\tmBoard->Resize(0, 0, mWidth, mHeight);""",
+    """\tmBoard = new Board(this);
+\t// Board alone uses the expanded world width. Menus and dialogs retain
+\t// mWidth (800) and are centered by WidgetManager's presentation offset.
+\tconst int aBoardWidth = mGLInterface ? mGLInterface->mWidth : mWidth;
+\tmBoard->Resize(0, 0, aBoardWidth, mHeight);""",
+    "Board expanded bounds",
+)
+lawn.write_text(s, encoding="utf-8")
+
+print("M3.2: wide GL world, matching projection/viewport, centered legacy UI, and expanded Board bounds installed.")
