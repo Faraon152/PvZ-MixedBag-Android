@@ -71,6 +71,7 @@ jobs:
         run: |
           python3 tools/test_m3_2_viewport_math.py
           python3 -m unittest discover -s tools -p 'test_reanim_keyframe_audit.py' -v
+          python3 -m unittest discover -s tools -p 'test_m4_brickhead_guardrails.py' -v
           bash tests/run_host_tests.sh
 
       - name: Generate Mixed Bag versus vanilla reanimation delta report
