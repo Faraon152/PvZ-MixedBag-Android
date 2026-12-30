@@ -269,6 +269,23 @@ patch("src/Lawn/Zombie.cpp",
 		}""", "Brick damage stage images")
 
 
+# Balloon Zombie uses the Mixed Bag water-pop track only when it is in a pool row
+# and the loaded reanimation actually provides that track. Vanilla fallback is kept.
+patch("src/Lawn/Zombie.cpp",
+"""\t\tmZombiePhase = ZombiePhase::PHASE_BALLOON_POPPING;
+\t\tPlayZombieReanim("anim_pop", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 24.0f);""",
+"""\t\tmZombiePhase = ZombiePhase::PHASE_BALLOON_POPPING;
+\t\tReanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+\t\tif (mBoard->mPlantRow[mRow] == PlantRowType::PLANTROW_POOL &&
+\t\t\taBodyReanim != nullptr && aBodyReanim->TrackExists("anim_waterpop"))
+\t\t{
+\t\t\tPlayZombieReanim("anim_waterpop", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 24.0f);
+\t\t}
+\t\telse
+\t\t{
+\t\t\tPlayZombieReanim("anim_pop", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 24.0f);
+\t\t}""", "Balloon water-pop animation")
+
 # Use Mixed Bag water-specific Imp tracks when the loaded reanimation provides them.
 # Vanilla fallback tracks remain active for every other zombie and animation set.
 patch("src/Lawn/Zombie.cpp",
