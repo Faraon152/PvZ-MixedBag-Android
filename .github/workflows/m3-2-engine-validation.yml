@@ -51,6 +51,44 @@ jobs:
           python3 tools/test_m3_2_viewport_math.py
           bash tests/run_host_tests.sh
 
+      - name: Set up Android native compilation toolchain
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "ndk;27.2.12479018"
+
+      - name: Export Android NDK paths
+        shell: bash
+        run: |
+          NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          test -d "$NDK_DIR"
+          echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Set up vcpkg dependencies
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: third_party/PvZ-Portable/vcpkg.json
+
+      - name: Compile patched Android C++ engine without packaging an APK
+        working-directory: third_party/PvZ-Portable/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle wrapper
+          ./gradlew :app:externalNativeBuildRelease --no-daemon \
+            -PcmakeArgs=-DCMAKE_C_FLAGS=-flto,-DCMAKE_CXX_FLAGS=-flto,-DCMAKE_SHARED_LINKER_FLAGS=-flto
+
       - name: Verify the applied engine contract
         working-directory: third_party/PvZ-Portable
         run: |
