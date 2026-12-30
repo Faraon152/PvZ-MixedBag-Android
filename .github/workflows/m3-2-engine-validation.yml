@@ -61,13 +61,18 @@ jobs:
           renderer_cpp = Path("src/SexyAppFramework/graphics/GLRenderer.cpp").read_text()
           lawn = Path("src/LawnApp.cpp").read_text()
           board = Path("src/Lawn/Board.cpp").read_text()
+          widget_manager = Path("src/SexyAppFramework/widget/WidgetManager.cpp").read_text()
+          draw_backdrop = board[board.find("void Board::DrawBackdrop(Graphics* g)"):board.find("\\nvoid Board::", board.find("void Board::DrawBackdrop(Graphics* g)") + 1)]
           checks = {
               "wide drawable world width": "scaledWidth" in gl and "mWidth = std::max(mApp->mWidth" in gl,
               "wide viewport instead of 4:3 pillarbox": "Wide displays reveal more horizontal game world" in gl,
               "projection setter declared": "void SetProjection(int theWidth, int theHeight);" in renderer_h,
               "projection setter implemented": "void GLRenderer::SetProjection(int theWidth, int theHeight)" in renderer_cpp,
               "Board uses expanded width": "const int aBoardWidth = mGLInterface ? mGLInterface->mWidth : mWidth;" in lawn,
-              "backdrop extends left edge": "const int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);" in board,
+              "backdrop dynamic offset keeps stock constant": "const int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);" in draw_backdrop,
+              "all backdrop draw sites use dynamic offset": "BOARD_OFFSET" not in draw_backdrop.replace("const int aBackdropOffset = std::max(BOARD_OFFSET,", ""),
+              "touch X remap uses presentation source rect": "theX = (theX - mMouseSourceRect.mX)" in widget_manager,
+              "touch Y remap uses presentation source rect": "theY = (theY - mMouseSourceRect.mY)" in widget_manager,
           }
           for name, ok in checks.items():
               print(("PASS" if ok else "FAIL") + ": " + name)
