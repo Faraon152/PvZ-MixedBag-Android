@@ -475,6 +475,34 @@ for declaration in (
         draw_body = draw_body[:first + len(declaration)] + tail
 s = s[:draw_start] + draw_body + s[draw_end:]
 
+# Normalize any duplicate trace declarations left by an earlier partial patch.
+draw_start = s.find("void GameSelector::Draw(Graphics* g)")
+if draw_start < 0:
+    raise SystemExit("GameSelector::Draw not found after diagnostics patch")
+draw_open = s.find("{", draw_start)
+depth = 0
+draw_end = -1
+for index in range(draw_open, len(s)):
+    if s[index] == "{":
+        depth += 1
+    elif s[index] == "}":
+        depth -= 1
+        if depth == 0:
+            draw_end = index + 1
+            break
+if draw_end < 0:
+    raise SystemExit("GameSelector::Draw closing brace not found")
+draw_body = s[draw_start:draw_end]
+for declaration in (
+    "\tstatic unsigned int aAndroidDrawFrame = 0;\n",
+    "\tconst bool aTraceAndroidDraw = aAndroidDrawFrame < 3;\n",
+):
+    first = draw_body.find(declaration)
+    if first >= 0:
+        tail = draw_body[first + len(declaration):].replace(declaration, "", 1)
+        draw_body = draw_body[:first + len(declaration)] + tail
+s = s[:draw_start] + draw_body + s[draw_end:]
+
 selector.write_text(s, encoding="utf-8")
 
 achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
