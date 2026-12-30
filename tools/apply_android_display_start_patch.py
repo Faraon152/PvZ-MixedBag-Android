@@ -503,6 +503,49 @@ for declaration in (
         draw_body = draw_body[:first + len(declaration)] + tail
 s = s[:draw_start] + draw_body + s[draw_end:]
 
+# Deduplicate every first-frame flag in GameSelector::Draw. Older diagnostic
+# patch revisions may already have inserted aLoggedFirstFrame, while this
+# patch adds aLoggedDetailedFrame. Keep the first declaration and remove later
+# declarations and their matching one-time log blocks.
+draw_start = s.find("void GameSelector::Draw(Graphics* g)")
+if draw_start < 0:
+    raise SystemExit("GameSelector::Draw not found before writing diagnostics")
+draw_open = s.find("{", draw_start)
+depth = 0
+draw_end = -1
+for index in range(draw_open, len(s)):
+    if s[index] == "{":
+        depth += 1
+    elif s[index] == "}":
+        depth -= 1
+        if depth == 0:
+            draw_end = index + 1
+            break
+if draw_end < 0:
+    raise SystemExit("GameSelector::Draw closing brace not found")
+draw_body = s[draw_start:draw_end]
+for flag in ("aLoggedFirstFrame", "aLoggedDetailedFrame"):
+    declaration = f"\tstatic bool {flag} = false;"
+    while draw_body.count(declaration) > 1:
+        duplicate_at = draw_body.rfind(declaration)
+        line_start = draw_body.rfind("\n", 0, duplicate_at) + 1
+        line_end = draw_body.find("\n", duplicate_at)
+        if line_end < 0:
+            line_end = len(draw_body)
+        # Remove the declaration and any immediately following one-time log
+        # block that refers to the same flag.
+        block_end = line_end
+        following = draw_body[block_end + 1:]
+        match = re.match(
+            rf"\n\tif \(!{flag}\)\n\t\{{.*?\n\t\}}",
+            following,
+            flags=re.S,
+        )
+        if match:
+            block_end += 1 + match.end()
+        draw_body = draw_body[:line_start] + draw_body[block_end:]
+s = s[:draw_start] + draw_body + s[draw_end:]
+
 selector.write_text(s, encoding="utf-8")
 
 achievements = Path("src/Lawn/Widget/AchievementsScreen.cpp")
