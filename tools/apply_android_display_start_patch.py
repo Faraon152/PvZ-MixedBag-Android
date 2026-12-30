@@ -742,7 +742,12 @@ if "const int aBackdropOffset" not in draw:
 # Replace every stock BOARD_OFFSET occurrence in this function. There are
 # several repeated draw calls for unsodded backgrounds and tutorial overlays;
 # requiring a single match incorrectly aborts on the valid upstream source.
+offset_declaration = "const int aBackdropOffset = std::max(BOARD_OFFSET,"
+if offset_declaration not in draw:
+    raise SystemExit("M3.2 backdrop offset declaration is missing")
+draw = draw.replace(offset_declaration, "const int aBackdropOffset = std::max(__M3_BOARD_OFFSET__,", 1)
 draw = draw.replace("BOARD_OFFSET", "aBackdropOffset")
+draw = draw.replace("__M3_BOARD_OFFSET__", "BOARD_OFFSET", 1)
 s = s[:draw_start] + draw + s[draw_end:]
 board.write_text(s, encoding="utf-8")
 print("M3.2: DrawBackdrop extends its left edge to cover the full expanded Board viewport.")
