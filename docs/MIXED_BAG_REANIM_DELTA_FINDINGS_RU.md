@@ -18,6 +18,18 @@
 
 Сравнение учитывает имена tracks, FPS, порядок keyframes и поля трансформации/визуальных данных. Это карта отличий анимационных ресурсов, не карта игровых алгоритмов.
 
+## 46 reanimation-наборов, которых нет в vanilla baseline
+
+Это не просто дополнительные tracks у старых объектов. В Mixed Bag есть отдельные наборы анимаций для новых существ и растений:
+
+**Растения и эффекты:** `beet`, `bubbleshroom`, `bunnychillypepper`, `buttercup`, `candypea`, `chilly_pepper`, `explode_o_nut`, `fanilla`, `fireworks`, `iceburg`, `lemonaid`, `mistshroom`, `mortarshroom`, `popcorn`, `snowshroom`, `springbean`, `stoolshroom`, `sweetpea`, `tomatopult`, `vampshroom`.
+
+**Зомби:** `zombie_baseball`, `zombie_blackfootball`, `zombie_ice`, `zombie_scout`, `zombie_scout_fire`, `zombie_summer`, `zombie_tombstone`, `zombie_trucker`, `zombie_trucker_barrel`, `zombie_vimpire`, `zombie_winter`.
+
+**Остальные окружение/служебные наборы:** `bushes3`, `bushes3w`, `bushes4`, `bushes4w`, `bushes5`, `bushes5w`, `dizzy`, `healparticles`, `night_bushes3`, `night_bushes4`, `night_bushes5`, `placeholderreanim`, `sunflower_ds`, `sunflower_tombstone`.
+
+Два набора из vanilla baseline отсутствуют в Mixed Bag: `zombatar_zombie_head` и `zombie_dancer`. Первое согласуется с уже отключённой неподдерживаемой загрузкой Zombatar. Второе требует отдельной проверки использования, прежде чем считать его ошибкой или удалять код.
+
 ## Новые tracks по объектам
 
 | Объект | Добавленные tracks | Что подтверждает |
