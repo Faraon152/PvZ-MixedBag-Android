@@ -718,3 +718,34 @@ s = m3_replace_once(
 lawn.write_text(s, encoding="utf-8")
 
 print("M3.2: wide GL world, matching projection/viewport, centered legacy UI, and expanded Board bounds installed.")
+
+
+board = Path("src/Lawn/Board.cpp")
+s = board.read_text(encoding="utf-8")
+draw_start = s.find("void Board::DrawBackdrop(Graphics* g)")
+draw_end = s.find("\nvoid Board::", draw_start + 1)
+if draw_start < 0 or draw_end < 0:
+    raise SystemExit("M3.2 DrawBackdrop function boundaries not found")
+draw = s[draw_start:draw_end]
+if "const int aBackdropOffset" not in draw:
+    draw = m3_replace_once(
+        draw,
+        """void Board::DrawBackdrop(Graphics* g)
+{""",
+        """void Board::DrawBackdrop(Graphics* g)
+{
+\t// The stock background begins at -BOARD_OFFSET. On wider screens,
+\t// move it farther left so the newly exposed world has no empty strip.
+\tconst int aBackdropOffset = std::max(BOARD_OFFSET, (mWidth - BOARD_WIDTH) / 2);""",
+        "dynamic background offset",
+    )
+for old, new, label in [
+    ("-BOARD_OFFSET", "-aBackdropOffset", "background left edge"),
+    ("239 - BOARD_OFFSET", "239 - aBackdropOffset", "first soil overlay"),
+    ("235 - BOARD_OFFSET", "235 - aBackdropOffset", "second soil overlay"),
+    ("232 - BOARD_OFFSET", "232 - aBackdropOffset", "resod background source"),
+]:
+    draw = m3_replace_once(draw, old, new, label)
+s = s[:draw_start] + draw + s[draw_end:]
+board.write_text(s, encoding="utf-8")
+print("M3.2: DrawBackdrop extends its left edge to cover the full expanded Board viewport.")
