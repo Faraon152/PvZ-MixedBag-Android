@@ -86,19 +86,32 @@ def compare_one(name, mixed, vanilla):
         mf, vf = mt[track_name], vt[track_name]
         if mf == vf:
             continue
-        changed_fields = sorted({
-            field
-            for mframe, vframe in zip(mf, vf)
-            for field in set(dict(mframe)) | set(dict(vframe))
-            if dict(mframe).get(field) != dict(vframe).get(field)
-        })
+        paired_count = min(len(mf), len(vf))
+        changed_fields = set()
+        changed_indices = []
+        for index in range(paired_count):
+            mvalues, vvalues = dict(mf[index]), dict(vf[index])
+            frame_fields = set(mvalues) | set(vvalues)
+            differences = {
+                field for field in frame_fields
+                if mvalues.get(field) != vvalues.get(field)
+            }
+            if differences:
+                changed_indices.append(index)
+                changed_fields.update(differences)
+        # Include fields present only in added/removed tail keyframes.
+        for frame in mf[paired_count:] + vf[paired_count:]:
+            changed_fields.update(dict(frame))
         changed.append({
             "track": track_name,
             "mixedbag_keyframes": len(mf),
             "vanilla_keyframes": len(vf),
             "keyframe_count_changed": len(mf) != len(vf),
-            "changed_fields": changed_fields,
-            "keyframes_changed": sum(1 for i in range(min(len(mf), len(vf))) if mf[i] != vf[i]),
+            "added_keyframes": max(0, len(mf) - len(vf)),
+            "removed_keyframes": max(0, len(vf) - len(mf)),
+            "changed_fields": sorted(changed_fields),
+            "changed_keyframe_indices": changed_indices,
+            "keyframes_changed": len(changed_indices),
         })
     return {
         "reanimation": name,
