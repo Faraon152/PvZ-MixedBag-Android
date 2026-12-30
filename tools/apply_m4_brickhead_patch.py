@@ -269,6 +269,31 @@ patch("src/Lawn/Zombie.cpp",
 		}""", "Brick damage stage images")
 
 
+# Use Mixed Bag water-specific Imp tracks when the loaded reanimation provides them.
+# Vanilla fallback tracks remain active for every other zombie and animation set.
+patch("src/Lawn/Zombie.cpp",
+"""\t\tif (mZombieType != ZombieType::ZOMBIE_SNORKEL)
+\t\t{
+\t\t\tPlayZombieReanim("anim_eat", ReanimLoopType::REANIM_LOOP, 20, 0.0f);
+\t\t}""",
+"""\t\tif (mZombieType != ZombieType::ZOMBIE_SNORKEL)
+\t\t{
+\t\t\tReanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+\t\t\tif (mInPool && aBodyReanim != nullptr && aBodyReanim->TrackExists("anim_eat_water"))
+\t\t\t\tPlayZombieReanim("anim_eat_water", ReanimLoopType::REANIM_LOOP, 20, 0.0f);
+\t\t\telse
+\t\t\t\tPlayZombieReanim("anim_eat", ReanimLoopType::REANIM_LOOP, 20, 0.0f);
+\t\t}""", "Water-specific eating animation")
+patch("src/Lawn/Zombie.cpp",
+"""\t\t\tmZombiePhase = ZombiePhase::PHASE_IMP_LANDING;
+\t\t\tPlayZombieReanim("anim_land", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 24.0f);""",
+"""\t\t\tmZombiePhase = ZombiePhase::PHASE_IMP_LANDING;
+\t\t\tReanimation* aBodyReanim = mApp->ReanimationTryToGet(mBodyReanimID);
+\t\t\tif (mInPool && aBodyReanim != nullptr && aBodyReanim->TrackExists("anim_land_water"))
+\t\t\t\tPlayZombieReanim("anim_land_water", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 24.0f);
+\t\t\telse
+\t\t\t\tPlayZombieReanim("anim_land", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 24.0f);""", "Water-specific Imp landing animation")
+
 # Deterministic M4.1 phone test: spawn one Brickhead on Adventure 1-1,
 # third wave (mCurrentWave is zero-based), row 2.
 patch("src/Lawn/Board.cpp",
