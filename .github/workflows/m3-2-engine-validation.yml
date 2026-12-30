@@ -62,7 +62,7 @@ jobs:
           lawn = Path("src/LawnApp.cpp").read_text()
           board = Path("src/Lawn/Board.cpp").read_text()
           widget_manager = Path("src/SexyAppFramework/widget/WidgetManager.cpp").read_text()
-          draw_backdrop = board[board.find("void Board::DrawBackdrop(Graphics* g)"):board.find("\\nvoid Board::", board.find("void Board::DrawBackdrop(Graphics* g)") + 1)]
+          draw_backdrop = board[board.find("void Board::DrawBackdrop(Graphics* g)"):board.find("\nvoid Board::", board.find("void Board::DrawBackdrop(Graphics* g)") + 1)]
           checks = {
               "wide drawable world width": "scaledWidth" in gl and "mWidth = std::max(mApp->mWidth" in gl,
               "wide viewport instead of 4:3 pillarbox": "Wide displays reveal more horizontal game world" in gl,
