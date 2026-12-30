@@ -50,8 +50,8 @@ class ReanimationAuditTests(unittest.TestCase):
             (("x", 1.0),), (("x", 4.0),), (("i", "IMAGE_NEW"),)
         ]}}
         row = compare_one("zombie", mixed, vanilla)["changed_tracks"][0]
-        self.assertEqual(row["changed_keyframe_indices"], [1])
-        self.assertEqual(row["keyframes_changed"], 1)
+        self.assertEqual(row["changed_keyframe_indices"], [1, 2])
+        self.assertEqual(row["keyframes_changed"], 2)
         self.assertEqual(row["added_keyframes"], 0)
         self.assertEqual(row["removed_keyframes"], 0)
         self.assertEqual(row["changed_fields"], ["i", "x"])
