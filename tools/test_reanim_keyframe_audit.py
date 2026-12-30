@@ -42,6 +42,31 @@ class ReanimationAuditTests(unittest.TestCase):
         self.assertEqual(row["changed_tracks"][0]["changed_fields"], ["x"])
         self.assertEqual(row["changed_tracks"][0]["keyframes_changed"], 1)
 
+    def test_keyframe_count_delta_includes_tail_fields(self):
+        vanilla = {"fps": 12.0, "tracks": {"anim_body": [
+            (("x", 1.0),), (("x", 2.0),), (("a", 0.5),)
+        ]}}
+        mixed = {"fps": 12.0, "tracks": {"anim_body": [
+            (("x", 1.0),), (("x", 4.0),), (("i", "IMAGE_NEW"),)
+        ]}}
+        row = compare_one("zombie", mixed, vanilla)["changed_tracks"][0]
+        self.assertEqual(row["changed_keyframe_indices"], [1])
+        self.assertEqual(row["keyframes_changed"], 1)
+        self.assertEqual(row["added_keyframes"], 0)
+        self.assertEqual(row["removed_keyframes"], 0)
+        self.assertEqual(row["changed_fields"], ["i", "x"])
+
+    def test_extra_tail_keyframes_are_counted_and_reported(self):
+        vanilla = {"fps": 12.0, "tracks": {"anim_body": [(("x", 1.0),)]}}
+        mixed = {"fps": 12.0, "tracks": {"anim_body": [
+            (("x", 1.0),), (("a", 0.25), ("i", "IMAGE_ARMOR"))
+        ]}}
+        row = compare_one("zombie", mixed, vanilla)["changed_tracks"][0]
+        self.assertEqual(row["added_keyframes"], 1)
+        self.assertEqual(row["removed_keyframes"], 0)
+        self.assertEqual(row["changed_fields"], ["a", "i"])
+        self.assertEqual(row["changed_keyframe_indices"], [])
+
     def test_float_noise_is_normalized(self):
         raw = b"<fps>12.00000001</fps><track><name>body</name><t><x>1.00000001</x></t></track>"
         parsed = signature_from_xml(raw)
