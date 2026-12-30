@@ -59,6 +59,12 @@ jobs:
           assert "ENABLE_PHONE_TEST_SPAWN = false" in constants
           assert "ENABLE_PHONE_TEST_SPAWN &&" in patcher
           print("PASS: unverified deterministic Brickhead spawn is disabled")
+          engine_zombie = Path("third_party/PvZ-Portable/src/Lawn/Zombie.cpp").read_text()
+          assert 'TrackExists("anim_eat_water")' in engine_zombie
+          assert 'PlayZombieReanim("anim_eat_water"' in engine_zombie
+          assert 'TrackExists("anim_land_water")' in engine_zombie
+          assert 'PlayZombieReanim("anim_land_water"' in engine_zombie
+          print("PASS: Mixed Bag Imp water eating and landing tracks are connected with vanilla fallbacks")
           PY
 
       - name: Run viewport, host, and reanimation audit regression tests
