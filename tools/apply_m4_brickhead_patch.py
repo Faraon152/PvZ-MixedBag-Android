@@ -4,6 +4,20 @@ from pathlib import Path
 import re
 
 ROOT = Path("third_party/PvZ-Portable")
+# The source patch includes MixedBag/MixedBagConstants.h, so stage the
+# repository-owned header into the pinned engine tree before patching.
+constants_source = Path("engine/mixedbag/MixedBagConstants.h")
+constants_target = ROOT / "src/MixedBag/MixedBagConstants.h"
+if not constants_source.is_file():
+    raise SystemExit(f"missing Mixed Bag constants source: {constants_source}")
+constants_target.parent.mkdir(parents=True, exist_ok=True)
+constants_text = constants_source.read_text(encoding="utf-8")
+if constants_target.exists():
+    if constants_target.read_text(encoding="utf-8") != constants_text:
+        constants_target.write_text(constants_text, encoding="utf-8")
+else:
+    constants_target.write_text(constants_text, encoding="utf-8")
+
 def patch(rel, old, new, label):
     p = ROOT / rel
     s = p.read_text(encoding="utf-8")
