@@ -38,11 +38,11 @@ patch("src/ConstEnums.h",
 	PARTICLE_ZOMBIE_BRICK,
 	NUM_PARTICLES""", "ParticleEffect")
 patch("src/ConstEnums.h",
-"""	ZOMBIE_REDEYE_GARGANTUAR
-};""",
 """	ZOMBIE_REDEYE_GARGANTUAR,
-	ZOMBIE_BRICKHEAD
-};""", "ZombieType")
+	NUM_ZOMBIE_TYPES,""",
+"""	ZOMBIE_REDEYE_GARGANTUAR,
+	ZOMBIE_BRICKHEAD,
+	NUM_ZOMBIE_TYPES,""", "ZombieType")
 
 # Foley enum/table and projectile impact dispatch.
 patch("src/PvzpLib/PvzpFoley.h",
@@ -93,16 +93,6 @@ patch("src/Resources.h",
 \t\tSOUND_BRICKHIT_ID,
 \t\tSOUND_BRICKHIT2_ID,
 \t\tRESOURCE_ID_MAX""", "ResourceId append")
-patch("src/Resources.h",
-"""		IMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
-		RESOURCE_ID_MAX""",
-"""		IMAGE_ZOMBATAR_VIEW_BUTTON_HIGHLIGHT_ID,
-		IMAGE_REANIM_ZOMBIE_BRICK1_ID,
-		IMAGE_REANIM_ZOMBIE_BRICK2_ID,
-		IMAGE_REANIM_ZOMBIE_BRICK3_ID,
-		SOUND_BRICKHIT_ID,
-		SOUND_BRICKHIT2_ID,
-		RESOURCE_ID_MAX""", "ResourceId append")
 patch("src/Resources.h",
 """	extern Image* IMAGE_REANIM_ZOMBIE_BUCKET3;""",
 """	extern Image* IMAGE_REANIM_ZOMBIE_BUCKET3;
@@ -160,7 +150,7 @@ patch("src/Lawn/Zombie.cpp",
 """	{ .mZombieType = ZOMBIE_REDEYE_GARGANTUAR, .mReanimationType = REANIM_GARGANTUAR, .mZombieValue = 10, .mStartingLevel = 48, .mFirstAllowedWave = 15, .mPickWeight = 6000, .mZombieName = "REDEYED_GARGANTUAR" },
 };""",
 """	{ .mZombieType = ZOMBIE_REDEYE_GARGANTUAR, .mReanimationType = REANIM_GARGANTUAR, .mZombieValue = 10, .mStartingLevel = 48, .mFirstAllowedWave = 15, .mPickWeight = 6000, .mZombieName = "REDEYED_GARGANTUAR" },
-	{ .mZombieType = ZOMBIE_BRICKHEAD, .mReanimationType = REANIM_ZOMBIE, .mZombieValue = MixedBag::Brickhead::ZOMBIE_VALUE, .mStartingLevel = MixedBag::Brickhead::STARTING_LEVEL, .mFirstAllowedWave = MixedBag::Brickhead::FIRST_WAVE, .mPickWeight = MixedBag::Brickhead::PICK_WEIGHT, .mZombieName = "BRICKHEAD_ZOMBIE" },
+	{ .mZombieType = ZOMBIE_BRICKHEAD, .mReanimationType = REANIM_ZOMBIE, .mZombieValue = MixedBag::Brickhead::ZOMBIE_VALUE, .mStartingLevel = MixedBag::Brickhead::STARTING_LEVEL, .mFirstAllowedWave = MixedBag::Brickhead::FIRST_ALLOWED_WAVE, .mPickWeight = MixedBag::Brickhead::PICK_WEIGHT, .mZombieName = "BRICKHEAD_ZOMBIE" },
 };""", "Brickhead zombie definition")
 patch("src/Lawn/Zombie.cpp",
 """	case ZombieType::ZOMBIE_PAIL:
@@ -214,6 +204,7 @@ patch("src/Lawn/Zombie.cpp",
 {
 	if (mHelmType == HelmType::HELMTYPE_BRICK)
 	{
+		if (mHelmMaxHealth <= 0) return 0;
 		if (static_cast<float>(mHelmHealth) / static_cast<float>(mHelmMaxHealth) < MixedBag::Brickhead::STAGE_2_REMAINING_FRACTION) return 2;
 		if (static_cast<float>(mHelmHealth) / static_cast<float>(mHelmMaxHealth) < MixedBag::Brickhead::STAGE_1_REMAINING_FRACTION) return 1;
 		return 0;
