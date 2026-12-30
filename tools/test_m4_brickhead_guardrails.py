@@ -52,6 +52,12 @@ class BrickheadGuardrailTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.patcher)
 
+    def test_balloon_water_pop_uses_track_guard_and_vanilla_fallback(self):
+        self.assertIn('"Balloon water-pop animation"', self.patcher)
+        self.assertIn('TrackExists("anim_waterpop")', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_waterpop"', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_pop"', self.patcher)
+
     def test_no_fake_test_spawn_is_enabled_by_patcher(self):
         self.assertNotIn("ENABLE_PHONE_TEST_SPAWN = true", self.patcher)
         self.assertNotIn("ENABLE_PHONE_TEST_SPAWN = true", self.constants)
