@@ -54,7 +54,7 @@ class ReanimationAuditTests(unittest.TestCase):
         self.assertEqual(row["keyframes_changed"], 2)
         self.assertEqual(row["added_keyframes"], 0)
         self.assertEqual(row["removed_keyframes"], 0)
-        self.assertEqual(row["changed_fields"], ["i", "x"])
+        self.assertEqual(row["changed_fields"], ["a", "i", "x"])
 
     def test_extra_tail_keyframes_are_counted_and_reported(self):
         vanilla = {"fps": 12.0, "tracks": {"anim_body": [(("x", 1.0),)]}}
