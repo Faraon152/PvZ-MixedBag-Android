@@ -58,6 +58,21 @@ class BrickheadGuardrailTests(unittest.TestCase):
         self.assertIn('PlayZombieReanim("anim_waterpop"', self.patcher)
         self.assertIn('PlayZombieReanim("anim_pop"', self.patcher)
 
+    def test_balloon_water_pop_is_limited_to_pool_rows(self):
+        marker = '"Balloon water-pop animation"'
+        section = self.patcher.split(marker, 1)[0][-900:]
+        self.assertIn("PlantRowType::PLANTROW_POOL", section)
+
+    def test_imp_water_tracks_have_presence_checks_and_vanilla_fallbacks(self):
+        self.assertIn('"Water-specific eating animation"', self.patcher)
+        self.assertIn('TrackExists("anim_eat_water")', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_eat_water"', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_eat"', self.patcher)
+        self.assertIn('"Water-specific Imp landing animation"', self.patcher)
+        self.assertIn('TrackExists("anim_land_water")', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_land_water"', self.patcher)
+        self.assertIn('PlayZombieReanim("anim_land"', self.patcher)
+
     def test_no_fake_test_spawn_is_enabled_by_patcher(self):
         self.assertNotIn("ENABLE_PHONE_TEST_SPAWN = true", self.patcher)
         self.assertNotIn("ENABLE_PHONE_TEST_SPAWN = true", self.constants)
