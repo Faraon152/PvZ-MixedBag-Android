@@ -10,6 +10,16 @@ import unittest
 
 BASE_WIDTH = 1280
 BASE_HEIGHT = 720
+LEGACY_ENGINE_WIDTH = 800
+LEGACY_ENGINE_HEIGHT = 600
+
+
+def engine_world_width(pixel_width: int, pixel_height: int) -> int:
+    """Map a landscape drawable to the pinned engine's 800x600 coordinates."""
+    if pixel_width <= 0 or pixel_height <= 0:
+        raise ValueError("pixel dimensions must be positive")
+    scaled = (LEGACY_ENGINE_HEIGHT * pixel_width + pixel_height // 2) // pixel_height
+    return max(LEGACY_ENGINE_WIDTH, scaled)
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,20 @@ def screen_to_world(x: float, y: float, vp: Viewport) -> tuple[float, float]:
 
 
 class ViewportMathTests(unittest.TestCase):
+    def test_engine_world_width_tracks_landscape_aspect(self):
+        self.assertEqual(engine_world_width(1920, 1080), 1067)
+        self.assertEqual(engine_world_width(2400, 1080), 1333)
+        self.assertEqual(engine_world_width(2520, 1080), 1400)
+
+    def test_engine_keeps_legacy_width_on_classic_and_narrower_screens(self):
+        self.assertEqual(engine_world_width(800, 600), 800)
+        self.assertEqual(engine_world_width(1280, 1024), 800)
+
+    def test_engine_world_width_rejects_invalid_drawable(self):
+        for size in ((0, 1080), (1920, 0), (-1, 2)):
+            with self.assertRaises(ValueError):
+                engine_world_width(*size)
+
     def test_16_9_is_exact_base_area(self):
         vp = calculate_viewport(1920, 1080)
         self.assertEqual((vp.world_left, vp.world_width, vp.world_height),
