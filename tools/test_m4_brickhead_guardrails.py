@@ -31,7 +31,7 @@ class BrickheadGuardrailTests(unittest.TestCase):
 
     def test_brickhead_type_and_armor_are_wired(self):
         for marker in (
-            '"HELMTYPE_BRICK"',
+            '"HELMTYPE_BRICK = 10"',
             '"ZOMBIE_BRICKHEAD"',
             '"Brickhead initialization"',
             '"Brick armor damage thresholds"',
