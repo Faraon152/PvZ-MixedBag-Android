@@ -7,6 +7,9 @@ XML="${2:-}"
 mkdir -p "$BUILD"
 CXX="${CXX:-c++}"
 
+python3 "$ROOT/tools/test_m3_2_viewport_math.py"
+echo "M3.2 viewport/input math tests: PASS"
+
 "$CXX" -std=c++17 -Wall -Wextra -Wpedantic -ffunction-sections -fdata-sections \
   -I"$ROOT/tests/fake_android" -I"$ROOT/app/src/main/cpp" \
   "$ROOT/tests/android_pak_file_test.cpp" "$ROOT/app/src/main/cpp/AndroidPakFile.cpp" \
