@@ -25,9 +25,12 @@ class BrickheadGuardrailTests(unittest.TestCase):
         ):
             self.assertIn(marker, self.constants)
 
-    def test_brickhead_cannot_enter_random_wave_pool_yet(self):
-        self.assertIn("STARTING_LEVEL = 99", self.constants)
-        self.assertIn("PICK_WEIGHT = 0", self.constants)
+    def test_brickhead_uses_verified_exe_constants(self):
+        self.assertIn("HELM_HEALTH = 2200", self.constants)
+        self.assertIn("STARTING_LEVEL = 6", self.constants)
+        self.assertIn("FIRST_ALLOWED_WAVE = 10", self.constants)
+        self.assertIn("PICK_WEIGHT = 1500", self.constants)
+        self.assertIn("ZOMBIE_VALUE = 7", self.constants)
 
     def test_brickhead_type_and_armor_are_wired(self):
         for marker in (
