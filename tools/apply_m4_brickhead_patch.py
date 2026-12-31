@@ -43,7 +43,7 @@ patch("src/ConstEnums.h",
 """	HELMTYPE_TALLNUT = 9
 };""",
 """	HELMTYPE_TALLNUT = 9,
-	HELMTYPE_BRICK = 10
+	HELMTYPE_BRICK = 11
 };""", "HelmType")
 patch("src/ConstEnums.h",
 """	PARTICLE_PERSENT_PICK_UP_ARROW,
