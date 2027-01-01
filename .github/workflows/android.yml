@@ -106,6 +106,7 @@ jobs:
           python3 tools/apply_m4_5_6_patch.py
           python3 tools/apply_stage5_assets_patch.py
           python3 tools/apply_m4_combat_hooks_patch.py          
+          python3 tools/apply_m4_helm_stages_patch.py
       - name: Build beta release APK
         if: steps.resource_audit.outcome == 'success'
         run: gradle --no-daemon :app:assembleRelease
