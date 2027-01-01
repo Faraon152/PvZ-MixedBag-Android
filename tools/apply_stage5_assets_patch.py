@@ -24,6 +24,7 @@ HEADERS = (
     "MixedBagStage5Assets.h",
     "MixedBagProjectileDefs.h",
     "MixedBagRuntimeRules.h",
+    "MixedBagCombatLogic.h",
 )
 
 
