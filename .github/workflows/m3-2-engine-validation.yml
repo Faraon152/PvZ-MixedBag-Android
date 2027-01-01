@@ -65,7 +65,8 @@ jobs:
           python3 tools/apply_m4_5_6_patch.py
           python3 tools/apply_stage5_assets_patch.py
           python3 tools/apply_stage5_assets_patch.py
-
+          python3 tools/apply_m4_combat_hooks_patch.py
+          python3 tools/apply_m4_combat_hooks_patch.py
       - name: Verify Mixed Bag patch idempotence
         run: |
           python3 - <<'PY'
@@ -92,7 +93,7 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_m4_zombie_specs_guardrails.py' -v
           python3 tools/validate_mixedbag_all_tables.py
           python3 tools/test_m4_patchers_idempotence.py
-          python3 -m py_compile tools/apply_m4_iceblock_patch.py tools/apply_m4_trashcan_patch.py tools/apply_m4_blackfootball_patch.py tools/apply_m4_5_6_patch.py tools/apply_stage5_assets_patch.py
+          python3 -m py_compile tools/apply_m4_iceblock_patch.py tools/apply_m4_trashcan_patch.py tools/apply_m4_blackfootball_patch.py tools/apply_m4_5_6_patch.py tools/apply_stage5_assets_patch.py tools/apply_m4_combat_hooks_patch.py
           python3 -m unittest discover -s tools -p 'test_mixedbag_pe_xrefs.py' -v
           python3 -m py_compile tools/audit_mixedbag_pe_xrefs.py
           bash tests/run_host_tests.sh
