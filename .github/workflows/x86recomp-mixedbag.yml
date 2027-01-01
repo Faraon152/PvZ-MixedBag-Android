@@ -1,0 +1,46 @@
+name: x86recomp-mixedbag CI
+
+on:
+  push:
+    branches:
+      - feat/x86recomp-mixedbag
+    paths:
+      - "recomp/**"
+      - ".github/workflows/x86recomp-mixedbag.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-recomp-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax and install capstone
+        run: |
+          python3 -m py_compile recomp/tools/x86recomp_lift.py
+          python3 -m pip install --quiet capstone
+      - name: Compile and self-test C11 runtime
+        run: |
+          cat << 'EOF' > /tmp/test_recomp_rt.c
+          #include "recomp_runtime.h"
+          #include <assert.h>
+          #include <stdio.h>
+          static uint32_t mock_tick(RecompCtx* ctx) { (void)ctx; return 12345u; }
+          int main(void) {
+              RecompCtx ctx;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              recomp_push32(&ctx, 0xDEADBEEFu);
+              assert(recomp_pop32(&ctx) == 0xDEADBEEFu);
+              recomp_w32(&ctx, RECOMP_IMAGE_BASE + 0x100u, 0xCAFEBABEu);
+              assert(recomp_r32(&ctx, RECOMP_IMAGE_BASE + 0x100u) == 0xCAFEBABEu);
+              assert(recomp_register_import(0x00cd7000u, "KERNEL32.dll", "GetTickCount", mock_tick) == 0);
+              assert(recomp_call_import(&ctx, 0x00cd7000u) == 12345u);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP RUNTIME SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_recomp_rt.c recomp/runtime/recomp_runtime.c -o /tmp/test_recomp_rt
+          /tmp/test_recomp_rt
