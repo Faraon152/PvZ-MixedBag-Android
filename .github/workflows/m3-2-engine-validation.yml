@@ -70,6 +70,9 @@ jobs:
           python3 -m py_compile tools/apply_m4_helm_stages_patch.py
           python3 tools/apply_m4_helm_stages_patch.py
           python3 tools/apply_m4_helm_stages_patch.py
+          python3 -m py_compile tools/apply_stage6_projectile_defs_patch.py
+          python3 tools/apply_stage6_projectile_defs_patch.py
+          python3 tools/apply_stage6_projectile_defs_patch.py
       - name: Verify Mixed Bag patch idempotence
         run: |
           python3 - <<'PY'
