@@ -106,14 +106,14 @@ jobs:
           python3 tools/apply_m4_5_6_patch.py
           python3 tools/apply_stage5_assets_patch.py
           
-      - name: Build debug APK
+      - name: Build beta release APK
         if: steps.resource_audit.outcome == 'success'
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PvZ-MixedBag-Android-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: PvZ-MixedBag-Android-beta-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
