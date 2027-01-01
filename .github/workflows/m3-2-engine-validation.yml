@@ -94,7 +94,8 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_mixedbag_pe_xrefs.py' -v
           python3 -m py_compile tools/audit_mixedbag_pe_xrefs.py
           bash tests/run_host_tests.sh
-
+          g++ -std=c++17 -Wall -Wextra -Werror -Iengine/mixedbag tests/test_mixedbag_headers.cpp -o /tmp/test_mixedbag_headers && /tmp/test_mixedbag_headers
+          
       - name: Generate Mixed Bag versus vanilla reanimation delta report
         run: |
           python3 tools/audit_reanim_track_deltas.py \
