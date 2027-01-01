@@ -56,16 +56,16 @@ jobs:
       - name: Apply Mixed Bag M4.2-M4.6 vertical-slice patch chain
         run: |
           python3 tools/apply_m4_iceblock_patch.py
+          python3 tools/apply_m4_iceblock_patch.py
+          python3 tools/apply_m4_trashcan_patch.py
           python3 tools/apply_m4_trashcan_patch.py
           python3 tools/apply_m4_blackfootball_patch.py
+          python3 tools/apply_m4_blackfootball_patch.py
+          python3 tools/apply_m4_5_6_patch.py
           python3 tools/apply_m4_5_6_patch.py
 
       - name: Verify Mixed Bag patch idempotence
         run: |
-          python3 tools/apply_m4_iceblock_patch.py
-          python3 tools/apply_m4_trashcan_patch.py
-          python3 tools/apply_m4_blackfootball_patch.py
-          python3 tools/apply_m4_5_6_patch.py
           python3 - <<'PY'
           from pathlib import Path
           constants = Path("engine/mixedbag/MixedBagConstants.h").read_text()
