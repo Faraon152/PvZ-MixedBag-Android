@@ -86,7 +86,15 @@ jobs:
       - name: Run host-side resource tests
         if: steps.resource_audit.outcome == 'success'
         run: bash tests/run_host_tests.sh app/src/main/assets/main.pak
-
+      - name: Apply Mixed Bag M4.1-M4.6 patches and sync Stage 5/6 headers
+        run: |
+          python3 tools/apply_m4_brickhead_patch.py
+          python3 tools/apply_m4_iceblock_patch.py
+          python3 tools/apply_m4_trashcan_patch.py
+          python3 tools/apply_m4_blackfootball_patch.py
+          python3 tools/apply_m4_5_6_patch.py
+          python3 tools/apply_stage5_assets_patch.py
+          
       - name: Build debug APK
         if: steps.resource_audit.outcome == 'success'
         run: gradle --no-daemon :app:assembleDebug
