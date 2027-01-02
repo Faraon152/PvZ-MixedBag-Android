@@ -14,8 +14,12 @@
 extern "C" {
 #endif
 
-#define RECOMP_GAME_WIDTH    800
-#define RECOMP_GAME_HEIGHT   600
+#ifndef RECOMP_GAME_WIDTH
+#define RECOMP_GAME_WIDTH    800u
+#endif
+#ifndef RECOMP_GAME_HEIGHT
+#define RECOMP_GAME_HEIGHT   600u
+#endif
 #define RECOMP_INPUT_Q_CAP   64
 #define RECOMP_AUDIO_SAMPLES 16384 /* stereo frames ring capacity */
 
