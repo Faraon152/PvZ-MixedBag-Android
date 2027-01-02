@@ -194,6 +194,60 @@ jobs:
           EOF
           gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen_v2.c /tmp/gen_fn_00402000.c recomp/runtime/recomp_runtime.c recomp/runtime/recomp_gfx_shim.c -o /tmp/test_codegen_v2
           /tmp/test_codegen_v2
+      - name: Test codegen v3 (signed jcc/OF, shifts, imul, movzx/movsx)
+        run: |
+          set -euo pipefail
+          python3 -m py_compile recomp/tools/recomp_codegen.py
+          python3 - << 'PY'
+          import sys
+          sys.path.insert(0, "recomp/tools")
+          from recomp_codegen import emit_function
+          insns = [
+              (0x00403000, "mov", "eax, 0xffffffff"),
+              (0x00403005, "cmp", "eax, 1"),
+              (0x00403008, "jl", "0x00403020"),
+              (0x0040300a, "mov", "eax, 0xbad"),
+              (0x0040300f, "ret", ""),
+              (0x00403020, "mov", "ecx, 0x7fffffff"),
+              (0x00403025, "add", "ecx, 1"),
+              (0x00403028, "jl", "0x00403050"),
+              (0x0040302a, "mov", "eax, 3"),
+              (0x0040302f, "shl", "eax, 2"),
+              (0x00403032, "imul", "edx, eax, -4"),
+              (0x00403035, "sar", "edx, 1"),
+              (0x00403038, "mov", "ebx, 0x00408000"),
+              (0x0040303d, "mov", "byte ptr [ebx], 0xfe"),
+              (0x00403040, "movsx", "esi, byte ptr [ebx]"),
+              (0x00403043, "movzx", "edi, byte ptr [ebx]"),
+              (0x00403046, "ret", ""),
+              (0x00403050, "mov", "eax, 0xbad2"),
+              (0x00403055, "ret", ""),
+          ]
+          code = '#include "recomp_runtime.h"\n\n' + emit_function(0x00403000, insns) + '\n'
+          with open("/tmp/gen_fn_00403000.c", "w", encoding="utf-8") as f:
+              f.write(code)
+          print(code)
+          PY
+          cat << 'EOF' > /tmp/test_codegen_v3.c
+          #include "recomp_runtime.h"
+          #include <assert.h>
+          #include <stdio.h>
+          extern void fn_00403000(RecompCtx* ctx);
+          int main(void) {
+              RecompCtx ctx;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              fn_00403000(&ctx);
+              assert(ctx.eax == 12u);
+              assert(ctx.edx == (uint32_t)(-24));
+              assert(ctx.esi == 0xfffffffeu);
+              assert(ctx.edi == 0x000000feu);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP CODEGEN V3 SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen_v3.c /tmp/gen_fn_00403000.c recomp/runtime/recomp_runtime.c -o /tmp/test_codegen_v3
+          /tmp/test_codegen_v3
       - name: Build recomp_core with CMake and test audio shim
         run: |
           set -euo pipefail
