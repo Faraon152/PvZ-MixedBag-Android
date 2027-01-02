@@ -1,0 +1,33 @@
+{
+  "sha256": "3f0f6f3d9989ca3a8b4645ab8b4107ab350f1ea1eccd49aa0a5e7db3af9267d9",
+  "entry_va": "0x00401389",
+  "text_range": [
+    "0x00401000",
+    "0x00b40800"
+  ],
+  "counts": {
+    "prologues_55_8b_ec": 19562,
+    "reloc_code_ptrs_raw": 15004,
+    "call_rel32_targets_raw": 20498,
+    "high_confidence_fns": 19842,
+    "vtable_callback_candidates": 516
+  },
+  "sample_first_16": [
+    "0x004011f9",
+    "0x0040124e",
+    "0x00401334",
+    "0x00401389",
+    "0x00401532",
+    "0x00401785",
+    "0x004018c5",
+    "0x00401d8e",
+    "0x00401db6",
+    "0x00401e83",
+    "0x0040202c",
+    "0x004021fd",
+    "0x004022e8",
+    "0x00402342",
+    "0x004023a6",
+    "0x00402400"
+  ]
+}
