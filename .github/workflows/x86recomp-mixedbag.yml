@@ -44,3 +44,48 @@ jobs:
           EOF
           gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_recomp_rt.c recomp/runtime/recomp_runtime.c -o /tmp/test_recomp_rt
           /tmp/test_recomp_rt
+      - name: Compile and self-test Win32 core shims
+        run: |
+          cat << 'EOF' > /tmp/test_recomp_shims.c
+          #include "recomp_win32_shims.h"
+          #include <assert.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          int main(void) {
+              RecompCtx ctx;
+              RecompShimState st;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              recomp_shims_init(&st);
+              assert(st.heap_cursor == RECOMP_HEAP_BASE);
+              assert(st.last_error == 0u);
+              uint32_t heap = shim_GetProcessHeap(&ctx);
+              recomp_push32(&ctx, 64u);
+              recomp_push32(&ctx, 0x00000008u);
+              recomp_push32(&ctx, heap);
+              uint32_t ptr = shim_HeapAlloc(&ctx);
+              assert(ptr == RECOMP_HEAP_BASE);
+              assert(recomp_r32(&ctx, ptr) == 0u);
+              recomp_w32(&ctx, ptr, 0x11223344u);
+              assert(recomp_r32(&ctx, ptr) == 0x11223344u);
+              recomp_push32(&ctx, ptr);
+              recomp_push32(&ctx, 0u);
+              recomp_push32(&ctx, heap);
+              assert(shim_HeapFree(&ctx) == 1u);
+              recomp_push32(&ctx, 42u);
+              assert(shim_SetLastError(&ctx) == 0u);
+              assert(shim_GetLastError(&ctx) == 42u);
+              uint32_t t1 = shim_GetTickCount(&ctx);
+              uint32_t t2 = shim_timeGetTime(&ctx);
+              assert((int32_t)(t2 - t1) >= 0);
+              assert(recomp_bind_core_shim(0x00cd7004u, "KERNEL32.dll", "GetLastError") == 0);
+              assert(recomp_call_import(&ctx, 0x00cd7004u) == 42u);
+              assert(recomp_bind_core_shim(0x00cd7008u, "KERNEL32.dll", "GetTickCount") == 0);
+              uint32_t t3 = recomp_call_import(&ctx, 0x00cd7008u);
+              assert((int32_t)(t3 - t1) >= 0);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP WIN32 SHIMS SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_recomp_shims.c recomp/runtime/recomp_runtime.c recomp/runtime/recomp_win32_shims.c -o /tmp/test_recomp_shims
+          /tmp/test_recomp_shims
