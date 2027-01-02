@@ -9,6 +9,7 @@ add_library(recomp_core STATIC
     runtime/recomp_win32_shims.c
     runtime/recomp_gfx_shim.c
     runtime/recomp_audio_shim.c
+    runtime/recomp_pe_loader.c
 )
 
 target_include_directories(recomp_core PUBLIC
@@ -16,3 +17,11 @@ target_include_directories(recomp_core PUBLIC
 )
 
 target_compile_options(recomp_core PRIVATE -Wall -Wextra -Werror)
+
+if(ANDROID)
+    add_library(recomp_jni SHARED
+        android/recomp_jni.c
+    )
+    target_link_libraries(recomp_jni PRIVATE recomp_core log)
+    target_compile_options(recomp_jni PRIVATE -Wall -Wextra -Werror)
+endif()
