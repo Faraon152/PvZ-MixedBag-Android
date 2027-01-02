@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""x86-32 -> portable C11 instruction emitter (v4) for feat/x86recomp-mixedbag.
+"""x86-32 -> portable C11 instruction emitter (v5) for feat/x86recomp-mixedbag.
 
 Covers:
-  - Registers: eax, ecx, edx, ebx, esp, ebp, esi, edi (plus ax/al/ah basic support)
-  - Memory operands: qword/dword/word/byte ptr [reg], [reg + imm], [reg - imm], [0xABS]
-  - Data/ALU: mov, movzx, movsx, lea, push, pop, pushad, popad, leave,
-              inc, dec, neg, not, add, sub, xor, and, or, shl/sal, shr, sar,
-              imul (2/3-op), mul, div, idiv, cdq, cmp, test, nop, cld, std,
-              setcc, cmovcc, rep movsd, rep stosd
-  - x87 FPU basics: fld, fst, fstp, fild, fistp, fadd/faddp, fsub/fsubp,
-                    fmul/fmulp, fdiv/fdivp, fcomp/fcompp, fnstsw/fstsw, fldz, fld1, fchs, fabs
+  - Registers: eax, ecx, edx, ebx, esp, ebp, esi, edi (plus al/cl/dl/bl for setcc)
+  - Memory operands:
+      * qword/dword/word/byte ptr [0xABS]
+      * qword/dword/word/byte ptr [reg], [reg + imm], [reg - imm]
+      * qword/dword/word/byte ptr [base + idx*scale (+|- imm)] (SIB!)
+  - Data/ALU: mov, movzx, movsx, lea (incl. SIB), xchg, push, pop, pushad, popad, leave,
+              inc, dec, neg, not, add, sub, xor, and, or, shl/sal, shr, sar, rol, ror,
+              bt, imul (2/3-op), mul, div, idiv, cdq, cbw, cwde, cmp, test, nop, cld, std,
+              setcc, cmovcc, movsb, stosb, rep movsb, rep stosb, rep movsd, rep stosd
+  - x87 FPU: fld, fst, fstp, fild, fistp, fadd/faddp, fsub/fsubp, fsubr,
+             fmul/fmulp, fdiv/fdivp, fdivr, fcomp/fcompp, ftst, fxch,
+             fnstsw/fstsw, fldz, fld1, fchs, fabs
   - Calls/returns: direct call, IAT call dword ptr [0xABS], indirect call/jmp (recomp_call_indirect), ret/retn
   - Intra-function control flow: jmp, je/jz, jne/jnz, jb/jc, jae/jnc, ja, jbe, jl, jge, jle, jg
   - Accurate CF/ZF/SF/OF flags on add/sub/cmp.
@@ -26,8 +30,16 @@ MEM_ABS_RE = re.compile(r"^(qword|dword|word|byte) ptr \[(0x[0-9a-fA-F]+)\]$")
 MEM_REG_RE = re.compile(
     r"^(qword|dword|word|byte) ptr \[(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
 )
+MEM_SIB_RE = re.compile(
+    r"^(qword|dword|word|byte) ptr \[(eax|ecx|edx|ebx|esp|ebp|esi|edi)\s*\+\s*"
+    r"(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*\*\s*([1248]))?(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
+)
 LEA_REG_RE = re.compile(
     r"^\[(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
+)
+LEA_SIB_RE = re.compile(
+    r"^\[(eax|ecx|edx|ebx|esp|ebp|esi|edi)\s*\+\s*"
+    r"(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*\*\s*([1248]))?(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
 )
 FPU_ST_RE = re.compile(r"^st\((\d)\)$")
 
@@ -68,12 +80,25 @@ CC_COND = {
 }
 
 
+def _sib_expr(base: str, idx: str, scale: str | None, sign: str | None, disp: str | None) -> str:
+    sc = int(scale) if scale else 1
+    term = f"(ctx->{idx} * {sc}u)" if sc != 1 else f"ctx->{idx}"
+    expr = f"(ctx->{base} + {term})"
+    if disp:
+        val = int(disp, 0) & 0xFFFFFFFF
+        expr = f"({expr} {sign} 0x{val:x}u)"
+    return expr
+
+
 def _parse_mem(op: str) -> tuple[str, str] | None:
-    """Return (width, addr_expr) where width is 'qword'|'dword'|'word'|'byte'."""
     op = op.strip()
     m_abs = MEM_ABS_RE.match(op)
     if m_abs:
         return m_abs.group(1), f"0x{int(m_abs.group(2), 16):08x}u"
+    m_sib = MEM_SIB_RE.match(op)
+    if m_sib:
+        width, base, idx, scale, sign, disp = m_sib.groups()
+        return width, _sib_expr(base, idx, scale, sign, disp)
     m_reg = MEM_REG_RE.match(op)
     if m_reg:
         width, base, sign, disp = m_reg.group(1), m_reg.group(2), m_reg.group(3), m_reg.group(4)
@@ -145,6 +170,10 @@ def emit_insn(
         return ["ctx->df = 1u;"]
     if m == "cdq":
         return ["ctx->edx = ((int32_t)ctx->eax < 0) ? 0xffffffffu : 0u;"]
+    if m == "cbw":
+        return ["ctx->eax = (ctx->eax & ~0xffffu) | ((uint32_t)(uint16_t)(int16_t)(int8_t)(ctx->eax & 0xffu));"]
+    if m == "cwde":
+        return ["ctx->eax = (uint32_t)(int32_t)(int16_t)(ctx->eax & 0xffffu);"]
     if m == "leave":
         return ["ctx->esp = ctx->ebp;", "ctx->ebp = recomp_pop32(ctx);"]
     if m == "pushad":
@@ -163,6 +192,34 @@ def emit_insn(
             "ctx->ecx = recomp_pop32(ctx); ctx->eax = recomp_pop32(ctx);",
         ]
 
+    if m == "xchg" and len(ops) == 2 and ops[0] in REGS32 and ops[1] in REGS32:
+        return [f"{{ uint32_t _t = ctx->{ops[0]}; ctx->{ops[0]} = ctx->{ops[1]}; ctx->{ops[1]} = _t; }}"]
+
+    if m == "movsb" and not ops:
+        return [
+            "recomp_w8(ctx, ctx->edi, recomp_r8(ctx, ctx->esi));",
+            "{ uint32_t _step = ctx->df ? (uint32_t)-1 : 1u; ctx->esi += _step; ctx->edi += _step; }",
+        ]
+    if m == "stosb" and not ops:
+        return [
+            "recomp_w8(ctx, ctx->edi, (uint8_t)(ctx->eax & 0xffu));",
+            "ctx->edi += ctx->df ? (uint32_t)-1 : 1u;",
+        ]
+    if m == "rep movsb" and not ops:
+        return [
+            "while (ctx->ecx) {",
+            "    recomp_w8(ctx, ctx->edi, recomp_r8(ctx, ctx->esi));",
+            "    uint32_t _step = ctx->df ? (uint32_t)-1 : 1u;",
+            "    ctx->esi += _step; ctx->edi += _step; ctx->ecx--;",
+            "}",
+        ]
+    if m == "rep stosb" and not ops:
+        return [
+            "while (ctx->ecx) {",
+            "    recomp_w8(ctx, ctx->edi, (uint8_t)(ctx->eax & 0xffu));",
+            "    ctx->edi += ctx->df ? (uint32_t)-1 : 1u; ctx->ecx--;",
+            "}",
+        ]
     if m == "rep movsd" and not ops:
         return [
             "while (ctx->ecx) {",
@@ -180,7 +237,6 @@ def emit_insn(
             "}",
         ]
 
-    # setcc
     if m.startswith("set") and m[3:] in CC_COND and len(ops) == 1:
         cond = CC_COND[m[3:]]
         if ops[0] in REGS8_LOW:
@@ -190,13 +246,11 @@ def emit_insn(
         if pm is not None and pm[0] == "byte":
             return [f"recomp_w8(ctx, {pm[1]}, ({cond}) ? 1u : 0u);"]
 
-    # cmovcc
     if m.startswith("cmov") and m[4:] in CC_COND and len(ops) == 2 and ops[0] in REGS32:
         src = _parse_rval(ops[1])
         if src is not None:
             return [f"if ({CC_COND[m[4:]]}) ctx->{ops[0]} = {src};"]
 
-    # x87 FPU basics
     if m == "fldz":
         return ["recomp_fpu_push(ctx, 0.0);"]
     if m == "fld1":
@@ -205,6 +259,18 @@ def emit_insn(
         return ["recomp_fpu_set(ctx, 0, -recomp_fpu_get(ctx, 0));"]
     if m == "fabs":
         return ["{ double _v = recomp_fpu_get(ctx, 0); recomp_fpu_set(ctx, 0, _v < 0.0 ? -_v : _v); }"]
+    if m == "ftst":
+        return ["recomp_fpu_cmp(ctx, recomp_fpu_get(ctx, 0), 0.0);"]
+    if m == "fxch":
+        idx = 1
+        if len(ops) == 1:
+            mst = FPU_ST_RE.match(ops[0].lower())
+            if mst:
+                idx = int(mst.group(1))
+        return [
+            f"{{ double _a = recomp_fpu_get(ctx, 0), _b = recomp_fpu_get(ctx, {idx});",
+            f"  recomp_fpu_set(ctx, 0, _b); recomp_fpu_set(ctx, {idx}, _a); }}",
+        ]
     if m in ("fnstsw", "fstsw") and len(ops) == 1 and ops[0].lower() == "ax":
         return ["ctx->eax = (ctx->eax & ~0xffffu) | (uint32_t)ctx->fpu_sw;"]
     if m == "fld" and len(ops) == 1:
@@ -249,6 +315,21 @@ def emit_insn(
         fv = _parse_fpu_rval(ops[0])
         if fv is not None:
             return [f"recomp_fpu_set(ctx, 0, recomp_fpu_get(ctx, 0) {op_sym} ({fv}));"]
+    if m in ("fsubr", "fdivr") and len(ops) == 1:
+        op_sym = {"fsubr": "-", "fdivr": "/"}[m]
+        fv = _parse_fpu_rval(ops[0])
+        if fv is not None:
+            return [f"recomp_fpu_set(ctx, 0, ({fv}) {op_sym} recomp_fpu_get(ctx, 0));"]
+    if m in ("fadd", "fsub", "fmul", "fdiv") and len(ops) == 2:
+        op_sym = {"fadd": "+", "fsub": "-", "fmul": "*", "fdiv": "/"}[m]
+        d0 = ops[0].lower()
+        fv = _parse_fpu_rval(ops[1])
+        if d0 in ("st", "st(0)") and fv is not None:
+            return [f"recomp_fpu_set(ctx, 0, recomp_fpu_get(ctx, 0) {op_sym} ({fv}));"]
+        mst = FPU_ST_RE.match(d0)
+        if mst and fv is not None:
+            idx = int(mst.group(1))
+            return [f"recomp_fpu_set(ctx, {idx}, recomp_fpu_get(ctx, {idx}) {op_sym} ({fv}));"]
     if m in ("faddp", "fsubp", "fmulp", "fdivp"):
         op_sym = {"faddp": "+", "fsubp": "-", "fmulp": "*", "fdivp": "/"}[m]
         if len(ops) == 2 and ops[1].lower() in ("st", "st(0)"):
@@ -272,6 +353,9 @@ def emit_insn(
         return ["{ double _a = recomp_fpu_pop(ctx), _b = recomp_fpu_pop(ctx); recomp_fpu_cmp(ctx, _a, _b); }"]
 
     if m == "lea" and len(ops) == 2 and ops[0] in REGS32:
+        ms = LEA_SIB_RE.match(ops[1])
+        if ms:
+            return [f"ctx->{ops[0]} = {_sib_expr(*ms.groups())};"]
         ml = LEA_REG_RE.match(ops[1])
         if ml:
             base, sign, disp = ml.group(1), ml.group(2), ml.group(3)
@@ -406,6 +490,29 @@ def emit_insn(
                 f"{{ uint32_t _s = ({src}) & 31u;",
                 f"  if (_s) {{ ctx->cf = ({dst} >> (_s - 1u)) & 1u; {dst} = (uint32_t)((int32_t){dst} >> _s); ctx->zf = ({dst} == 0u); ctx->sf = ({dst} >> 31) & 1u; }} }}",
             ]
+
+    if m == "rol" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            dst = f"ctx->{ops[0]}"
+            return [
+                f"{{ uint32_t _s = ({src}) & 31u;",
+                f"  if (_s) {{ {dst} = ({dst} << _s) | ({dst} >> (32u - _s)); ctx->cf = {dst} & 1u; }} }}",
+            ]
+
+    if m == "ror" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            dst = f"ctx->{ops[0]}"
+            return [
+                f"{{ uint32_t _s = ({src}) & 31u;",
+                f"  if (_s) {{ {dst} = ({dst} >> _s) | ({dst} << (32u - _s)); ctx->cf = ({dst} >> 31) & 1u; }} }}",
+            ]
+
+    if m == "bt" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            return [f"ctx->cf = (ctx->{ops[0]} >> (({src}) & 31u)) & 1u;"]
 
     if m == "mul" and len(ops) == 1:
         src = _parse_rval(ops[0])
