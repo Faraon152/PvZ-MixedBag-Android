@@ -136,3 +136,61 @@ jobs:
           EOF
           gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen.c /tmp/gen_fn_00401000.c recomp/runtime/recomp_runtime.c -o /tmp/test_codegen
           /tmp/test_codegen
+      - name: Test codegen v2 loop + memory + gfx shim
+        run: |
+          python3 - << 'PY'
+          import sys
+          sys.path.insert(0, "recomp/tools")
+          from recomp_codegen import emit_function
+
+          insns = [
+              (0x00402000, "mov", "ebp, esp"),
+              (0x00402002, "sub", "esp, 0x10"),
+              (0x00402005, "mov", "dword ptr [ebp - 4], 0"),
+              (0x0040200c, "mov", "ecx, 5"),
+              (0x00402011, "mov", "eax, dword ptr [ebp - 4]"),
+              (0x00402014, "add", "eax, ecx"),
+              (0x00402016, "mov", "dword ptr [ebp - 4], eax"),
+              (0x00402019, "sub", "ecx, 1"),
+              (0x0040201c, "test", "ecx, ecx"),
+              (0x0040201e, "jne", "0x00402011"),
+              (0x00402020, "lea", "edx, [ebp - 4]"),
+              (0x00402023, "mov", "eax, dword ptr [edx]"),
+              (0x00402025, "mov", "esp, ebp"),
+              (0x00402027, "ret", ""),
+          ]
+          code = '#include "recomp_runtime.h"\n\n' + emit_function(0x00402000, insns) + '\n'
+          with open("/tmp/gen_fn_00402000.c", "w", encoding="utf-8") as f:
+              f.write(code)
+          print(code)
+          PY
+          cat << 'EOF' > /tmp/test_codegen_v2.c
+          #include "recomp_runtime.h"
+          #include "recomp_gfx_shim.h"
+          #include <assert.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          extern void fn_00402000(RecompCtx* ctx);
+          int main(void) {
+              RecompCtx ctx;
+              RecompGfxState gfx;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              fn_00402000(&ctx);
+              assert(ctx.eax == 15u);
+              assert(ctx.ecx == 0u);
+              assert(ctx.zf == 1u);
+              recomp_gfx_init(&gfx);
+              uint32_t px[4] = {0xFF0000FFu, 0xFF00FF00u, 0xFFFF0000u, 0xFFFFFFFFu};
+              assert(recomp_gfx_present_rgba32(&gfx, px, 800u, 600u) == 0);
+              assert(gfx.frame_count == 1u);
+              recomp_push32(&ctx, 0u);
+              assert(shim_GetSystemMetrics(&ctx) == 800u);
+              recomp_push32(&ctx, 1u);
+              assert(shim_GetSystemMetrics(&ctx) == 600u);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP CODEGEN V2 + GFX SHIM SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen_v2.c /tmp/gen_fn_00402000.c recomp/runtime/recomp_runtime.c recomp/runtime/recomp_gfx_shim.c -o /tmp/test_codegen_v2
+          /tmp/test_codegen_v2
