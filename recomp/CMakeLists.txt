@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(pvz_mixedbag_recomp LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+add_library(recomp_core STATIC
+    runtime/recomp_runtime.c
+    runtime/recomp_win32_shims.c
+    runtime/recomp_gfx_shim.c
+    runtime/recomp_audio_shim.c
+)
+
+target_include_directories(recomp_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/runtime
+)
+
+target_compile_options(recomp_core PRIVATE -Wall -Wextra -Werror)
