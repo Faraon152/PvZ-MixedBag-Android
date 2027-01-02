@@ -89,3 +89,50 @@ jobs:
           EOF
           gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_recomp_shims.c recomp/runtime/recomp_runtime.c recomp/runtime/recomp_win32_shims.c -o /tmp/test_recomp_shims
           /tmp/test_recomp_shims
+      - name: Test x86-32 -> C11 codegen lifting and execution
+        run: |
+          python3 -m py_compile recomp/tools/recomp_codegen.py
+          python3 - << 'PY'
+          import sys
+          sys.path.insert(0, "recomp/tools")
+          from recomp_codegen import emit_function
+
+          insns = [
+              (0x00401000, "nop", ""),
+              (0x00401001, "mov", "eax, 0x10"),
+              (0x00401006, "add", "eax, 0x22"),
+              (0x0040100b, "push", "eax"),
+              (0x0040100c, "pop", "ecx"),
+              (0x0040100d, "sub", "ecx, 0x02"),
+              (0x00401012, "xor", "edx, edx"),
+              (0x00401014, "cmp", "ecx, 0x30"),
+              (0x00401019, "fadd", "st(0), st(1)"),
+              (0x0040101b, "ret", ""),
+          ]
+          code = '#include "recomp_runtime.h"\n\n' + emit_function(0x00401000, insns) + '\n'
+          with open("/tmp/gen_fn_00401000.c", "w", encoding="utf-8") as f:
+              f.write(code)
+          print(code)
+          PY
+          cat << 'EOF' > /tmp/test_codegen.c
+          #include "recomp_runtime.h"
+          #include <assert.h>
+          #include <stdio.h>
+          extern void fn_00401000(RecompCtx* ctx);
+          int main(void) {
+              RecompCtx ctx;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              fn_00401000(&ctx);
+              assert(ctx.eax == 0x32u);
+              assert(ctx.ecx == 0x30u);
+              assert(ctx.edx == 0x0u);
+              assert(ctx.zf == 1u);
+              assert(ctx.cf == 0u);
+              assert(ctx.sf == 0u);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP CODEGEN LIFTING & EXECUTION SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen.c /tmp/gen_fn_00401000.c recomp/runtime/recomp_runtime.c -o /tmp/test_codegen
+          /tmp/test_codegen
