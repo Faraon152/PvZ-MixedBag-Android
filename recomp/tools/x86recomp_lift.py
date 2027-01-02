@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""PE32 analyzer & x86->C AOT lifter (v2) for PlantsVsZombies_patched.exe.
+"""PE32 analyzer & x86->C AOT lifter (v3) for PlantsVsZombies_patched.exe.
 
 Modes:
   --dry-run-pe <exe>            Parse PE32, sections, relocs, IAT map (no capstone needed).
+  --discover-fns <exe> --out    Scan .text + .reloc + direct call targets -> recomp_fn_map.json (no capstone).
   --emit-iat-only <exe> --out   Emit recomp_iat_table.c registering all IAT slots (no capstone).
-  --lift <exe> --out <dir>      Disassemble reachable functions via capstone, emit lifted C11
-                                via recomp_codegen.emit_function(), plus recomp_iat_table.c.
+  --lift <exe> --out <dir>      Seed from discovered functions, disassemble via capstone, emit lifted C11
+                                via recomp_codegen.emit_function(), plus recomp_register_all_fns() and IAT table.
 """
 
 from __future__ import annotations
@@ -89,11 +90,12 @@ def parse_pe32(data: bytes) -> dict:
 
     reloc_rva, reloc_size = struct.unpack_from("<II", data, opt_off + 96 + 5 * 8)
     reloc_count = 0
+    reloc_vas: list[int] = []
     if reloc_rva and reloc_size:
         pos = rva_to_off(reloc_rva)
         end = pos + reloc_size
         while pos + 8 <= end:
-            _, blk_size = struct.unpack_from("<II", data, pos)
+            page_rva, blk_size = struct.unpack_from("<II", data, pos)
             if blk_size < 8:
                 break
             n = (blk_size - 8) // 2
@@ -101,6 +103,7 @@ def parse_pe32(data: bytes) -> dict:
                 entry = struct.unpack_from("<H", data, pos + 8 + j * 2)[0]
                 if (entry >> 12) == 3:
                     reloc_count += 1
+                    reloc_vas.append(image_base + page_rva + (entry & 0x0FFF))
             pos += blk_size
 
     return {
@@ -114,6 +117,67 @@ def parse_pe32(data: bytes) -> dict:
         "iat_count": len(iat_map),
         "iat_map": iat_map,
         "reloc_highlow_count": reloc_count,
+        "reloc_rva": reloc_rva,
+        "reloc_size": reloc_size,
+        "_reloc_target_vas": reloc_vas,
+    }
+
+
+def discover_functions_pe(data: bytes, pe: dict) -> dict:
+    text_sec = next(s for s in pe["sections"] if s["name"] == ".text")
+    text_va = text_sec["va"]
+    text_end = text_va + text_sec["raw_size"]
+    text_raw = text_sec["raw_off"]
+    text_bytes = data[text_raw:text_raw + text_sec["raw_size"]]
+    image_base = pe["image_base"]
+
+    def va_to_off(va: int) -> int | None:
+        rva = va - image_base
+        for s in pe["sections"]:
+            if s["rva"] <= rva < s["rva"] + s["raw_size"]:
+                return s["raw_off"] + (rva - s["rva"])
+        return None
+
+    prologues: set[int] = set()
+    idx = 0
+    while True:
+        pos = text_bytes.find(b"\x55\x8b\xec", idx)
+        if pos == -1:
+            break
+        prologues.add(text_va + pos)
+        idx = pos + 1
+
+    reloc_code_ptrs: set[int] = set()
+    for va in pe["_reloc_target_vas"]:
+        off = va_to_off(va)
+        if off is not None and off + 4 <= len(data):
+            ptr = struct.unpack_from("<I", data, off)[0]
+            if text_va <= ptr < text_end:
+                reloc_code_ptrs.add(ptr)
+
+    call_targets: set[int] = set()
+    n = len(text_bytes)
+    for i in range(n - 5):
+        if text_bytes[i] == 0xE8:
+            rel = struct.unpack_from("<i", text_bytes, i + 1)[0]
+            tgt = (text_va + i + 5 + rel) & 0xFFFFFFFF
+            if text_va <= tgt < text_end:
+                call_targets.add(tgt)
+
+    all_high_conf = sorted({pe["entry_va"]} | prologues | (reloc_code_ptrs & (prologues | call_targets)))
+    return {
+        "sha256": pe["sha256"],
+        "entry_va": f"0x{pe['entry_va']:08x}",
+        "text_range": [f"0x{text_va:08x}", f"0x{text_end:08x}"],
+        "counts": {
+            "prologues_55_8b_ec": len(prologues),
+            "reloc_code_ptrs_raw": len(reloc_code_ptrs),
+            "call_rel32_targets_raw": len(call_targets),
+            "high_confidence_fns": len(all_high_conf),
+            "vtable_callback_candidates": len(reloc_code_ptrs & prologues),
+        },
+        "sample_first_16": [f"0x{va:08x}" for va in all_high_conf[:16]],
+        "functions": all_high_conf,
     }
 
 
@@ -147,6 +211,7 @@ def lift_with_capstone(data: bytes, pe: dict, out_dir: Path, max_funcs: int) -> 
         print("ERROR: capstone is required for --lift mode (pip install capstone)", file=sys.stderr)
         return 2
 
+    disc = discover_functions_pe(data, pe)
     text_sec = next(s for s in pe["sections"] if s["name"] == ".text")
     text_va = text_sec["va"]
     text_end = text_va + text_sec["vsize"]
@@ -154,7 +219,7 @@ def lift_with_capstone(data: bytes, pe: dict, out_dir: Path, max_funcs: int) -> 
     iat_set = {e["iat_va"] for e in pe["iat_map"]}
 
     md = Cs(CS_ARCH_X86, CS_MODE_32)
-    queue = [pe["entry_va"]]
+    queue = list(disc["functions"])
     seen: set[int] = set()
     funcs: list[tuple[int, list[tuple[int, str, str]]]] = []
 
@@ -181,12 +246,16 @@ def lift_with_capstone(data: bytes, pe: dict, out_dir: Path, max_funcs: int) -> 
     out_dir.mkdir(parents=True, exist_ok=True)
     header = out_dir / "recomp_funcs.h"
     source = out_dir / "recomp_funcs.c"
-    h_lines = ["#pragma once", '#include "recomp_runtime.h"', ""]
+    h_lines = ["#pragma once", '#include "recomp_runtime.h"', "", "void recomp_register_all_fns(void);", ""]
     c_lines = ['#include "recomp_funcs.h"', ""]
     for fn_va, insns in funcs:
         h_lines.append(f"void fn_{fn_va:08x}(RecompCtx* ctx);")
         c_lines.append(emit_function(fn_va, insns, iat_set=iat_set))
         c_lines.append("")
+    c_lines.append("void recomp_register_all_fns(void) {")
+    for fn_va, _ in funcs:
+        c_lines.append(f"    (void)recomp_register_fn(0x{fn_va:08x}u, fn_{fn_va:08x});")
+    c_lines.append("}")
     header.write_text("\n".join(h_lines) + "\n", encoding="utf-8")
     source.write_text("\n".join(c_lines) + "\n", encoding="utf-8")
     iat_c = emit_iat_table(pe, out_dir)
@@ -198,13 +267,14 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--dry-run-pe", metavar="EXE")
+    group.add_argument("--discover-fns", metavar="EXE")
     group.add_argument("--emit-iat-only", metavar="EXE")
     group.add_argument("--lift", metavar="EXE")
     parser.add_argument("--out", metavar="DIR", default="recomp/gen")
     parser.add_argument("--max-funcs", type=int, default=2000)
     args = parser.parse_args(argv)
 
-    exe_path = Path(args.dry_run_pe or args.emit_iat_only or args.lift)
+    exe_path = Path(args.dry_run_pe or args.discover_fns or args.emit_iat_only or args.lift)
     if not exe_path.is_file():
         print(f"ERROR: EXE not found: {exe_path}", file=sys.stderr)
         return 1
@@ -219,6 +289,15 @@ def main(argv: list[str]) -> int:
             "reloc_highlow_count": pe["reloc_highlow_count"],
             "sections": len(pe["sections"]),
         }, indent=2))
+        return 0
+    if args.discover_fns:
+        disc = discover_functions_pe(data, pe)
+        out_dir = Path(args.out)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_json = out_dir / "recomp_fn_map.json"
+        summary = {k: v for k, v in disc.items() if k != "functions"}
+        out_json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(summary, indent=2))
         return 0
     if args.emit_iat_only:
         iat_c = emit_iat_table(pe, Path(args.out))
