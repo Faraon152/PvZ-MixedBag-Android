@@ -194,3 +194,41 @@ jobs:
           EOF
           gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_codegen_v2.c /tmp/gen_fn_00402000.c recomp/runtime/recomp_runtime.c recomp/runtime/recomp_gfx_shim.c -o /tmp/test_codegen_v2
           /tmp/test_codegen_v2
+      - name: Build recomp_core with CMake and test audio shim
+        run: |
+          set -euo pipefail
+          cmake -S recomp -B /tmp/recomp-build
+          cmake --build /tmp/recomp-build
+          cat << 'EOF' > /tmp/test_audio_shim.c
+          #include "recomp_runtime.h"
+          #include "recomp_audio_shim.h"
+          #include <assert.h>
+          #include <stdio.h>
+          int main(void) {
+              RecompCtx ctx;
+              RecompAudioState audio;
+              assert(recomp_ctx_init(&ctx, 0x2000000u) == 0);
+              recomp_audio_init(&audio);
+              assert(audio.sample_rate == RECOMP_AUDIO_SAMPLE_RATE);
+              assert(audio.channels == RECOMP_AUDIO_CHANNELS);
+              assert(audio.muted == 0u);
+              recomp_audio_set_volume(&audio, 1.5f);
+              assert(audio.master_volume == 1.0f);
+              recomp_audio_set_volume(&audio, -0.5f);
+              assert(audio.master_volume == 0.0f);
+              recomp_audio_set_volume(&audio, 0.75f);
+              assert(audio.master_volume == 0.75f);
+              recomp_audio_set_muted(&audio, 1u);
+              assert(audio.muted == 1u);
+              recomp_push32(&ctx, 0u);
+              recomp_push32(&ctx, 0u);
+              recomp_push32(&ctx, 0u);
+              assert(shim_PlaySoundA(&ctx) == 1u);
+              assert(shim_mixerNoop(&ctx) == 0u);
+              recomp_ctx_free(&ctx);
+              puts("RECOMP AUDIO SHIM SELF-TEST OK");
+              return 0;
+          }
+          EOF
+          gcc -std=c11 -Wall -Wextra -Werror -Irecomp/runtime /tmp/test_audio_shim.c /tmp/recomp-build/librecomp_core.a -o /tmp/test_audio_shim
+          /tmp/test_audio_shim
