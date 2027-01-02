@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""x86-32 -> portable C11 instruction emitter (v2) for feat/x86recomp-mixedbag.
+"""x86-32 -> portable C11 instruction emitter (v3) for feat/x86recomp-mixedbag.
 
-Supports:
+Covers:
   - Registers: eax, ecx, edx, ebx, esp, ebp, esi, edi
-  - Memory operands: dword ptr [reg], dword ptr [reg + imm], dword ptr [reg - imm], dword ptr [0xABS]
-  - Arithmetic/logic: mov, lea, push, pop, add, sub, xor, and, or, cmp, test, nop
+  - Memory operands: dword/word/byte ptr [reg], [reg + imm], [reg - imm], [0xABS]
+  - Data/ALU: mov, movzx, movsx, lea, push, pop, inc, dec, neg, not,
+              add, sub, xor, and, or, shl/sal, shr, sar, imul (2/3-op), cmp, test, nop
   - Calls/returns: direct call, IAT call dword ptr [0xABS], ret/retn
-  - Intra-function control flow: jmp, je/jz, jne/jnz, jb/jc, jae/jnc, ja, jbe
-Unknown instructions become explicit `/* UNLIFTED ... */` comments so generated C
-always compiles cleanly under -Werror.
+  - Intra-function control flow: jmp, je/jz, jne/jnz, jb/jc, jae/jnc, ja, jbe, jl, jge, jle, jg
+  - Accurate CF/ZF/SF/OF flags on add/sub/cmp.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ import re
 
 REGS32 = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"}
 IMM_RE = re.compile(r"^(?:0x[0-9a-fA-F]+|\d+|-\d+|-0x[0-9a-fA-F]+)$")
-MEM_ABS_RE = re.compile(r"^dword ptr \[(0x[0-9a-fA-F]+)\]$")
+MEM_ABS_RE = re.compile(r"^(dword|word|byte) ptr \[(0x[0-9a-fA-F]+)\]$")
 MEM_REG_RE = re.compile(
-    r"^dword ptr \[(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
+    r"^(dword|word|byte) ptr \[(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
 )
 LEA_REG_RE = re.compile(
     r"^\[(eax|ecx|edx|ebx|esp|ebp|esi|edi)(?:\s*([+-])\s*(0x[0-9a-fA-F]+|\d+))?\]$"
@@ -36,21 +36,25 @@ JCC_COND = {
     "jnc": "!ctx->cf",
     "ja": "(!ctx->cf && !ctx->zf)",
     "jbe": "(ctx->cf || ctx->zf)",
+    "jl": "(ctx->sf != ctx->of)",
+    "jge": "(ctx->sf == ctx->of)",
+    "jle": "(ctx->zf || (ctx->sf != ctx->of))",
+    "jg": "(!ctx->zf && (ctx->sf == ctx->of))",
 }
 
 
-def _mem_addr_expr(op: str) -> str | None:
+def _parse_mem(op: str) -> tuple[str, str] | None:
     op = op.strip()
     m_abs = MEM_ABS_RE.match(op)
     if m_abs:
-        return f"0x{int(m_abs.group(1), 16):08x}u"
+        return m_abs.group(1), f"0x{int(m_abs.group(2), 16):08x}u"
     m_reg = MEM_REG_RE.match(op)
     if m_reg:
-        base, sign, disp = m_reg.group(1), m_reg.group(2), m_reg.group(3)
+        width, base, sign, disp = m_reg.group(1), m_reg.group(2), m_reg.group(3), m_reg.group(4)
         if not disp:
-            return f"ctx->{base}"
+            return width, f"ctx->{base}"
         val = int(disp, 0) & 0xFFFFFFFF
-        return f"(ctx->{base} {sign} 0x{val:x}u)"
+        return width, f"(ctx->{base} {sign} 0x{val:x}u)"
     return None
 
 
@@ -60,9 +64,14 @@ def _parse_rval(op: str) -> str | None:
         return f"ctx->{op}"
     if IMM_RE.match(op):
         return f"0x{int(op, 0) & 0xFFFFFFFF:08x}u"
-    addr = _mem_addr_expr(op)
-    if addr is not None:
-        return f"recomp_r32(ctx, {addr})"
+    pm = _parse_mem(op)
+    if pm is not None:
+        width, addr = pm
+        if width == "dword":
+            return f"recomp_r32(ctx, {addr})"
+        if width == "word":
+            return f"(uint32_t)recomp_r16(ctx, {addr})"
+        return f"(uint32_t)recomp_r8(ctx, {addr})"
     return None
 
 
@@ -95,14 +104,33 @@ def emit_insn(
             val = int(disp, 0) & 0xFFFFFFFF
             return [f"ctx->{ops[0]} = (ctx->{base} {sign} 0x{val:x}u);"]
 
+    if m == "movzx" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            return [f"ctx->{ops[0]} = {src};"]
+
+    if m == "movsx" and len(ops) == 2 and ops[0] in REGS32:
+        pm = _parse_mem(ops[1])
+        if pm is not None:
+            width, addr = pm
+            if width == "byte":
+                return [f"ctx->{ops[0]} = (uint32_t)(int32_t)(int8_t)recomp_r8(ctx, {addr});"]
+            if width == "word":
+                return [f"ctx->{ops[0]} = (uint32_t)(int32_t)(int16_t)recomp_r16(ctx, {addr});"]
+
     if m == "mov" and len(ops) == 2:
         src = _parse_rval(ops[1])
         if src is not None:
             if ops[0] in REGS32:
                 return [f"ctx->{ops[0]} = {src};"]
-            dst_addr = _mem_addr_expr(ops[0])
-            if dst_addr is not None and not (ops[1].startswith("dword ptr")):
-                return [f"recomp_w32(ctx, {dst_addr}, {src});"]
+            pm = _parse_mem(ops[0])
+            if pm is not None and not ops[1].startswith(("dword ptr", "word ptr", "byte ptr")):
+                width, addr = pm
+                if width == "dword":
+                    return [f"recomp_w32(ctx, {addr}, {src});"]
+                if width == "word":
+                    return [f"recomp_w16(ctx, {addr}, (uint16_t)({src}));"]
+                return [f"recomp_w8(ctx, {addr}, (uint8_t)({src}));"]
 
     if m == "push" and len(ops) == 1:
         src = _parse_rval(ops[0])
@@ -112,6 +140,36 @@ def emit_insn(
     if m == "pop" and len(ops) == 1 and ops[0] in REGS32:
         return [f"ctx->{ops[0]} = recomp_pop32(ctx);"]
 
+    if m == "inc" and len(ops) == 1 and ops[0] in REGS32:
+        dst = f"ctx->{ops[0]}"
+        return [
+            f"{{ uint32_t _a = {dst}, _r = _a + 1u;",
+            "  ctx->of = (_a == 0x7fffffffu);",
+            f"  {dst} = _r;",
+            "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
+        ]
+
+    if m == "dec" and len(ops) == 1 and ops[0] in REGS32:
+        dst = f"ctx->{ops[0]}"
+        return [
+            f"{{ uint32_t _a = {dst}, _r = _a - 1u;",
+            "  ctx->of = (_a == 0x80000000u);",
+            f"  {dst} = _r;",
+            "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
+        ]
+
+    if m == "neg" and len(ops) == 1 and ops[0] in REGS32:
+        dst = f"ctx->{ops[0]}"
+        return [
+            f"{{ uint32_t _a = {dst}, _r = (uint32_t)(0u - _a);",
+            "  ctx->cf = (_a != 0u); ctx->of = (_a == 0x80000000u);",
+            f"  {dst} = _r;",
+            "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
+        ]
+
+    if m == "not" and len(ops) == 1 and ops[0] in REGS32:
+        return [f"ctx->{ops[0]} = ~ctx->{ops[0]};"]
+
     if m == "add" and len(ops) == 2 and ops[0] in REGS32:
         src = _parse_rval(ops[1])
         if src is not None:
@@ -119,6 +177,7 @@ def emit_insn(
             return [
                 f"{{ uint32_t _a = {dst}, _b = {src}, _r = _a + _b;",
                 "  ctx->cf = (_r < _a);",
+                "  ctx->of = (((~(_a ^ _b) & (_a ^ _r)) >> 31) & 1u);",
                 f"  {dst} = _r;",
                 "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
             ]
@@ -130,6 +189,7 @@ def emit_insn(
             return [
                 f"{{ uint32_t _a = {dst}, _b = {src}, _r = _a - _b;",
                 "  ctx->cf = (_a < _b);",
+                "  ctx->of = ((((_a ^ _b) & (_a ^ _r)) >> 31) & 1u);",
                 f"  {dst} = _r;",
                 "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
             ]
@@ -143,6 +203,44 @@ def emit_insn(
             lines.extend(_flags_zsf(dst))
             return lines
 
+    if m in ("shl", "sal") and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            dst = f"ctx->{ops[0]}"
+            return [
+                f"{{ uint32_t _s = ({src}) & 31u;",
+                f"  if (_s) {{ ctx->cf = ({dst} >> (32u - _s)) & 1u; {dst} <<= _s; ctx->zf = ({dst} == 0u); ctx->sf = ({dst} >> 31) & 1u; }} }}",
+            ]
+
+    if m == "shr" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            dst = f"ctx->{ops[0]}"
+            return [
+                f"{{ uint32_t _s = ({src}) & 31u;",
+                f"  if (_s) {{ ctx->cf = ({dst} >> (_s - 1u)) & 1u; {dst} >>= _s; ctx->zf = ({dst} == 0u); ctx->sf = ({dst} >> 31) & 1u; }} }}",
+            ]
+
+    if m == "sar" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            dst = f"ctx->{ops[0]}"
+            return [
+                f"{{ uint32_t _s = ({src}) & 31u;",
+                f"  if (_s) {{ ctx->cf = ({dst} >> (_s - 1u)) & 1u; {dst} = (uint32_t)((int32_t){dst} >> _s); ctx->zf = ({dst} == 0u); ctx->sf = ({dst} >> 31) & 1u; }} }}",
+            ]
+
+    if m == "imul" and len(ops) == 2 and ops[0] in REGS32:
+        src = _parse_rval(ops[1])
+        if src is not None:
+            return [f"ctx->{ops[0]} = (uint32_t)((int32_t)ctx->{ops[0]} * (int32_t)({src}));"]
+
+    if m == "imul" and len(ops) == 3 and ops[0] in REGS32:
+        s1 = _parse_rval(ops[1])
+        s2 = _parse_rval(ops[2])
+        if s1 is not None and s2 is not None:
+            return [f"ctx->{ops[0]} = (uint32_t)((int32_t)({s1}) * (int32_t)({s2}));"]
+
     if m == "test" and len(ops) == 2 and ops[0] in REGS32:
         src = _parse_rval(ops[1])
         if src is not None:
@@ -155,10 +253,14 @@ def emit_insn(
     if m == "cmp" and len(ops) == 2:
         lhs = _parse_rval(ops[0])
         rhs = _parse_rval(ops[1])
-        if lhs is not None and rhs is not None and not (ops[0].startswith("dword ptr") and ops[1].startswith("dword ptr")):
+        if lhs is not None and rhs is not None and not (
+            ops[0].startswith(("dword ptr", "word ptr", "byte ptr"))
+            and ops[1].startswith(("dword ptr", "word ptr", "byte ptr"))
+        ):
             return [
                 f"{{ uint32_t _a = {lhs}, _b = {rhs}, _r = _a - _b;",
                 "  ctx->cf = (_a < _b);",
+                "  ctx->of = ((((_a ^ _b) & (_a ^ _r)) >> 31) & 1u);",
                 "  ctx->zf = (_r == 0u); ctx->sf = (_r >> 31) & 1u; }",
             ]
 
@@ -175,8 +277,8 @@ def emit_insn(
 
     if m == "call" and len(ops) == 1:
         mem_m = MEM_ABS_RE.match(ops[0])
-        if mem_m:
-            iat_va = int(mem_m.group(1), 16)
+        if mem_m and mem_m.group(1) == "dword":
+            iat_va = int(mem_m.group(2), 16)
             return [f"ctx->eax = recomp_call_import(ctx, 0x{iat_va:08x}u);"]
         if ops[0].startswith("0x"):
             tgt = int(ops[0], 16)
