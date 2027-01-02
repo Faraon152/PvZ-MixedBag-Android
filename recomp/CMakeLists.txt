@@ -10,6 +10,7 @@ add_library(recomp_core STATIC
     runtime/recomp_gfx_shim.c
     runtime/recomp_audio_shim.c
     runtime/recomp_pe_loader.c
+    runtime/recomp_fs_reg_shim.c
 )
 
 target_include_directories(recomp_core PUBLIC
