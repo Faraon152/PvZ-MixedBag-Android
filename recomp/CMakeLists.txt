@@ -13,6 +13,7 @@ add_library(recomp_core STATIC
     runtime/recomp_fs_reg_shim.c
     runtime/recomp_platform_android.c
     runtime/recomp_mem_shims.c
+    runtime/recomp_import_dispatch.c
 )
 
 target_include_directories(recomp_core PUBLIC
